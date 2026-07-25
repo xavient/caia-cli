@@ -201,6 +201,74 @@ class AdvisoryDetailTests(unittest.TestCase):
         self.assertIn("1 advisory<", text)
 
 
+class ControlLegibilityRegressionTests(unittest.TestCase):
+    """The filter buttons were once white-on-white until pressed. Guard both causes."""
+
+    def _rule(self, selector):
+        """The declaration block for an exact selector in the inlined stylesheet."""
+        match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", hr._CSS)
+        self.assertIsNotNone(match, f"no CSS rule found for {selector!r}")
+        return match.group(1)
+
+    def test_buttons_set_an_explicit_text_colour(self):
+        # `font: inherit` does not carry colour, so leaving it to the user agent is what
+        # allowed the text to match the background.
+        block = self._rule(".controls button")
+        self.assertRegex(block, r"(^|;|\s)color\s*:",
+                         "'.controls button' must set an explicit color")
+
+    def test_button_colour_differs_from_its_background(self):
+        block = self._rule(".controls button")
+        colours = dict(re.findall(r"(background|color)\s*:\s*([^;]+)", block))
+        self.assertIn("color", colours)
+        self.assertIn("background", colours)
+        self.assertNotEqual(colours["color"].strip().lower(),
+                            colours["background"].strip().lower())
+
+    def test_report_does_not_advertise_dark_mode_it_does_not_implement(self):
+        # The page hardcodes light body colours; claiming `light dark` made the browser
+        # style form controls for dark mode against a light background.
+        self.assertNotIn("color-scheme: light dark", hr._CSS)
+        self.assertIn("color-scheme: light", hr._CSS)
+
+    def test_pressed_and_unpressed_states_are_visually_distinct(self):
+        unpressed = self._rule(".controls button")
+        pressed = self._rule('.controls button[aria-pressed="true"]')
+        self.assertNotEqual(
+            re.search(r"background\s*:\s*([^;]+)", unpressed).group(1).strip(),
+            re.search(r"background\s*:\s*([^;]+)", pressed).group(1).strip())
+
+
+class AdvisoryLinkTargetTests(unittest.TestCase):
+    """Advisory links must open in a new tab and not leak a handle back to the report."""
+
+    def test_advisory_link_opens_in_a_new_tab(self):
+        text = hr.render([_device(advisories=[fx.advisory()])])
+        self.assertIn('target="_blank"', text)
+
+    def test_every_advisory_link_has_a_target(self):
+        advisories = [fx.advisory(advisory_id=f"cisco-sa-{i:02d}") for i in range(5)]
+        text = hr.render([_device(advisories=advisories)])
+        anchors = re.findall(r"<a\s[^>]*>", text)
+        self.assertEqual(len(anchors), 5)
+        for anchor in anchors:
+            self.assertIn('target="_blank"', anchor)
+
+    def test_new_tab_links_carry_noopener_and_noreferrer(self):
+        # Required alongside target="_blank": denies the opened page window.opener.
+        text = hr.render([_device(advisories=[fx.advisory()])])
+        for anchor in re.findall(r"<a\s[^>]*>", text):
+            self.assertIn("noopener", anchor)
+            self.assertIn("noreferrer", anchor)
+
+    def test_an_advisory_without_a_url_renders_no_anchor(self):
+        adv = dict(fx.advisory())
+        adv["publicationUrl"] = ""
+        text = hr.render([_device(advisories=[adv])])
+        self.assertEqual(re.findall(r"<a\s[^>]*>", text), [])
+        self.assertIn(adv["advisoryId"], text)
+
+
 class InteractivityTests(unittest.TestCase):
     def test_filter_controls_exist_for_each_verdict(self):
         devices = [

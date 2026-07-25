@@ -120,8 +120,12 @@ def _advisories_html(advisories):
     for adv in ordered:
         advisory_id = esc(adv.get("advisoryId"))
         url = esc(adv.get("publicationUrl") or "")
-        link = f'<a href="{url}" rel="noreferrer noopener">{advisory_id}</a>' if url \
-            else advisory_id
+        # Opens in a new tab so the reader keeps their place in the report — they are
+        # working through a list, and navigating away loses their filter and scroll
+        # position. `rel` is required alongside `target` to deny the opened page a
+        # reference back to this document.
+        link = (f'<a href="{url}" target="_blank" rel="noreferrer noopener">'
+                f'{advisory_id}</a>') if url else advisory_id
         sir = esc(adv.get("sir") or "Unrated")
         fix = first_fix_of(adv)
         fix_html = (f'<span class="fix">fixed in {esc(fix)}</span>' if fix
@@ -197,7 +201,11 @@ def reason_text(reason):
 # Document
 # --------------------------------------------------------------------------- #
 _CSS = """
-:root { color-scheme: light dark; }
+/* This report is light-themed throughout (see the hardcoded body colours below), so it
+   must not advertise dark-mode support. Declaring `light dark` made the browser style
+   form controls for dark mode — giving the filter buttons white text on the white
+   background set here, invisible until pressed. */
+:root { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 2rem 1.5rem; font: 15px/1.5 -apple-system, BlinkMacSystemFont,
        "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1b1b1b;
@@ -232,10 +240,17 @@ tbody tr:nth-child(even) { background: #fbfbfc; }
 .nofix { font-style: italic; color: #8a5a00; }
 .controls { margin: .75rem 0 1rem; display: flex; gap: .5rem; flex-wrap: wrap;
             align-items: center; }
+/* `color` is set explicitly rather than left to the user agent: `font: inherit` does not
+   carry colour, so an inherited default is whatever the browser decides and can end up
+   matching the background. */
 .controls button { font: inherit; font-size: .85rem; padding: .3rem .7rem; cursor: pointer;
-                   border: 1px solid #c3c7cc; border-radius: 4px; background: #fff; }
+                   border: 1px solid #c3c7cc; border-radius: 4px;
+                   background: #fff; color: #1b1b1b; }
+.controls button:hover { background: #eef1f4; border-color: #9aa1a9; }
+.controls button:focus-visible { outline: 2px solid #1f4e78; outline-offset: 1px; }
 .controls button[aria-pressed="true"] { background: #1f4e78; color: #fff;
                                         border-color: #1f4e78; }
+.controls button[aria-pressed="true"]:hover { background: #1a4265; }
 .controls .spacer { flex: 1 1 auto; }
 .summary { background: #fff; border: 1px solid #e2e4e7; border-radius: 6px;
            padding: 1rem 1.1rem; margin: 1rem 0; }
