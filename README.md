@@ -28,12 +28,14 @@ Windows, and Linux**.
 | - | ----------- | ------------- |
 | 1 | **uv** (recommended) — or just **Python 3.9+** | It manages Python for you. Not sure if you have it? See [Get uv](#get-uv) below — check first, install only if needed. Can't install uv? See [Install without uv](#install-without-uv-python-only) — you only need Python. |
 | 2 | **Git** | The uv install command below pulls the tool straight from GitHub, so Git must be installed first. Not sure if you have it? See [Get Git](#get-git) below. |
-| 3 | **A FueliX API key** | Get yours from <https://dev.fuelix.ai> — each person needs their own (steps below). |
-| 4 | **Your firewall inventory** as an Excel `.xlsx` file in the folder you run from | You build this yourself (format below). |
-| 5 | **Internet access** to `sec.cloudapps.cisco.com` and `api.fuelix.ai` | Usually already available; corporate proxies can block these. |
+| 3 | **A FueliX API key** — for advisory mode | Get yours from <https://dev.fuelix.ai> — each person needs their own (steps below). |
+| 4 | **Cisco PSIRT API credentials** — for inventory mode (`--api`) | A client ID and client secret from <https://developer.cisco.com/psirt/> — each person needs their own. |
+| 5 | **Your firewall inventory** as an Excel `.xlsx` file in the folder you run from | You build this yourself (format below). |
+| 6 | **Internet access** to `sec.cloudapps.cisco.com` and `api.fuelix.ai`, plus `apix.cisco.com` and `id.cisco.com` for `--api` | Usually already available; corporate proxies can block these. |
 
-> Your API key is stored once, per user, via `caia --config`. The
-> tool will refuse to analyze until a key is configured, and it points you to `--config`.
+> Every credential is stored once, per user, via `caia --config`. You only need the ones
+> for the mode you use: **advisory mode** needs the FueliX key, **inventory mode** needs the
+> Cisco credentials. Each mode refuses to run without its own, and points you at `--config`.
 
 ### Get uv
 
@@ -186,6 +188,62 @@ on it behaves exactly like the uv install — use it as described in [Run it](#r
 
 ## Run it
 
+There are **two modes**, and they answer opposite questions. Pick the one that matches what
+you're asking:
+
+| | Advisory mode (default) | Inventory mode (`--api`) |
+| --- | --- | --- |
+| **Question** | "Given this advisory, which of my firewalls are affected?" | "Given my inventory, which firewalls are vulnerable right now, and to what?" |
+| **You supply** | An ERP or advisory link | Nothing but the inventory |
+| **Answer comes from** | AI reading the advisory's text | Cisco's own published data — no AI |
+| **Output** | `analysis_output_<timestamp>.xlsx` | `impact_report_<timestamp>.html` |
+| **Needs** | FueliX API key | Cisco PSIRT client ID + secret |
+
+The output formats differ because the reports are read differently. The spreadsheet is one
+row per advisory, which suits a per-advisory review. The HTML report is one row per firewall
+with clickable advisory links, collapsible detail and filtering — which is what a
+fleet-wide worklist needs, and what a spreadsheet handles badly once a single device has
+dozens of advisories against it.
+
+### Inventory mode — check everything at once
+
+`cd` into the folder holding your inventory, then:
+
+```bash
+caia --api
+```
+
+No link needed. The tool asks Cisco which published advisories apply to each firewall's
+software release on its exact hardware model, then writes
+**`impact_report_<date>_<time>.html`** into the **`output`** folder. Open it in any browser.
+
+Every firewall gets exactly one status:
+
+| Status | Meaning |
+| ------ | ------- |
+| **Impacted** | Cisco lists at least one advisory for that release on that model. The report shows each advisory's severity, its CVEs, a link to Cisco, and **the release that fixes it**. |
+| **Not impacted** | Cisco confirmed it recognises both the release *and* the model, and lists no advisories. |
+| **Needs review** | No trustworthy answer was possible — and the report says why. Never a claim of safety. |
+
+**`Needs review` is the one to pay attention to.** It usually means the inventory disagrees
+with Cisco's data — a release Cisco has retired as end-of-support, or a model/release pair
+Cisco never shipped (e.g. ASA 9.18 on 5500-X hardware). The tool names which, so the row
+becomes a data-quality fix rather than a mystery. A device that could not be checked is
+never reported as safe.
+
+Two limits are stated in every report, and worth knowing up front:
+
+- Cisco's data holds **no advisories published before January 2022** for ASA, FMC, FTD and
+  FXOS. An `Impacted` list is not exhaustive, and `Not impacted` is narrower than it looks.
+- A verdict does **not** know whether a vulnerable feature is switched on. `Impacted` means
+  "listed as affected", not "exploitable".
+
+A run paces itself to stay inside Cisco's request quota, so a large inventory takes a few
+minutes; progress is printed as it goes. Add `--dry-run` to see exactly what would be asked
+without contacting Cisco at all.
+
+### Advisory mode — check one advisory
+
 `cd` into the folder that holds your inventory `.xlsx`, then:
 
 ```bash
@@ -274,7 +332,7 @@ delete that file yourself if you want it gone.
 
 ---
 
-## Configuration (your API key)
+## Configuration (your API keys)
 
 `caia --config` stores your settings in a per-user file, so every run
 in any folder can find them:
@@ -291,17 +349,44 @@ The file is `KEY=value` and looks like this (you may edit it by hand):
 FUELIX_API_KEY=your-key-here
 FUELIX_MODEL=claude-sonnet-5
 FUELIX_BASE_URL=https://api.fuelix.ai/v1
+CISCO_CLIENT_ID=your-cisco-client-id
+CISCO_CLIENT_SECRET=your-cisco-client-secret
 ```
 
-- **`FUELIX_API_KEY`** (required) — your personal key from the Dev Portal (steps below).
+- **`FUELIX_API_KEY`** — your personal key from the Dev Portal (steps below). Needed by
+  advisory mode only.
 - **`FUELIX_MODEL`** (optional) — chosen from a menu during `--config`; default `claude-sonnet-5`.
 - **`FUELIX_BASE_URL`** (optional) — the API endpoint; **not** prompted by `--config`. Change it
   only by editing the file or setting the environment variable, and only if told to.
+- **`CISCO_CLIENT_ID`** / **`CISCO_CLIENT_SECRET`** — your personal Cisco PSIRT API
+  credentials (steps below). Needed by inventory mode (`--api`) only.
+
+`--config` walks through everything in one pass and **every prompt is skippable** — press
+Enter to leave a value alone. If you only ever use one mode, you never have to invent a
+credential for the other. Each mode checks only its own credentials at run time.
+
+Two details of the Cisco prompts worth knowing:
+
+- The **client ID is shown as you type or paste it** (it identifies the application; it isn't
+  a secret), while the **client secret is never displayed**. After you enter the secret the
+  tool confirms *how many characters* it captured — so a truncated paste is obvious without
+  the value ever appearing on screen.
+- `--config` then **checks the credentials against Cisco** before saving and tells you
+  whether they work. If Cisco rejects them you see Cisco's own reason and nothing is saved.
+  If Cisco simply can't be reached — a proxy or connectivity problem — it says so plainly and
+  offers to save them unverified, so an outage never blocks setup.
 
 Precedence for every setting is **environment variable → config file → built-in default**, so
-`FUELIX_API_KEY` / `FUELIX_MODEL` / `FUELIX_BASE_URL` in the environment still work for
-automation. On macOS/Linux the config file is created owner-only (`chmod 600`). Keep it private
-— it contains your key.
+the same names in the environment still work for automation. On macOS/Linux the config file is
+created owner-only (`chmod 600`). Keep it private — it contains your keys.
+
+### Getting your Cisco PSIRT API credentials
+
+1. Go to **<https://developer.cisco.com/psirt/>** and sign in with your Cisco account.
+2. Register an application to get a **client ID** and **client secret** for the openVuln API.
+3. Copy both, and paste them when `caia --config` asks.
+
+Each person uses **their own** credentials — don't share them.
 
 ### Getting your FueliX API key
 

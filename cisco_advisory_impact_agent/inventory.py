@@ -22,7 +22,12 @@ class InventoryError(Exception):
 
 
 def load_inventory(path, sheet=None):
-    """Read the inventory into a list of {name, model, family, version} dicts.
+    """Read the inventory into a list of per-firewall dicts.
+
+    Each dict carries the four fields the analysis needs — name, model, family, version —
+    plus two the inventory-driven check's report needs: `priority` (used only for sorting)
+    and `raw`, an ordered mapping of the sheet's own header text to that row's values, so a
+    report can reproduce the user's original columns verbatim without re-reading the file.
 
     Column headers are matched fuzzily so minor variations (e.g. the leading space in
     " IOS version") still work. Firewalltype ASAv is folded into ASA.
@@ -44,12 +49,16 @@ def load_inventory(path, sheet=None):
     ci_model = col("model")
     ci_type = col("firewalltype", "type")
     ci_ver = col("version", "ios")
+    ci_prio = col("priority")
     if ci_name is None or ci_type is None or ci_ver is None:
         raise InventoryError(
             "Inventory is missing required columns. Expected a name column, a "
             "firewall-type column, and an IOS-version column.\n"
             f"Found headers: {rows[0]}"
         )
+
+    # The sheet's own header text, used to reproduce the user's columns in a report.
+    titles = [str(c).strip() if c is not None else "" for c in rows[0]]
 
     inv = []
     for r in rows[1:]:
@@ -63,9 +72,25 @@ def load_inventory(path, sheet=None):
                 "model": str(_cell(r, ci_model)).strip() if _cell(r, ci_model) else "",
                 "family": family,
                 "version": str(_cell(r, ci_ver)).strip() if _cell(r, ci_ver) else "",
+                "priority": _cell(r, ci_prio),
+                "raw": _raw_row(titles, r),
             }
         )
     return inv
+
+
+def _raw_row(titles, row):
+    """Map the sheet's header text to this row's values, preserving column order.
+
+    Blank header cells are skipped; a short row yields empty strings for the tail.
+    """
+    out = {}
+    for i, title in enumerate(titles):
+        if not title:
+            continue
+        value = _cell(row, i)
+        out[title] = "" if value is None else str(value).strip()
+    return out
 
 
 def _cell(row, idx):

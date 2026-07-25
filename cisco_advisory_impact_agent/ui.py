@@ -296,3 +296,20 @@ def ask_secret(label):
         raise KeyboardInterrupt
     except Exception:  # noqa: BLE001 -- e.g. no controlling terminal
         return ask(label)
+
+
+def secret_captured(label, value):
+    """Confirm a hidden value was received, revealing only how long it was.
+
+    A hidden prompt shows nothing at all as you paste, so there is no way to tell a
+    complete paste from a truncated or failed one. Reporting the character count answers
+    exactly that question without disclosing any part of the value, and it works on every
+    terminal — unlike per-keystroke masking, which needs platform-specific raw terminal
+    handling (see spec 006 research Decision 13).
+    """
+    length = len(value or "")
+    if length:
+        plain(paint("✓", _FG["green"]) + "  " + f"{label} captured "
+              + dim(f"({length} characters)"))
+    else:
+        plain(dim(f"   {label} left unchanged."))

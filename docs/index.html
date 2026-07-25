@@ -241,11 +241,14 @@
   <section class="hero">
     <span class="eyebrow"><span class="dot"></span> TELUS Digital · Security Tooling</span>
     <h1>Cisco Advisory Impact Agent</h1>
-    <p class="tagline">Know which of your firewalls a Cisco advisory actually affects.</p>
+    <p class="tagline">Know which of your firewalls Cisco's advisories actually affect.</p>
     <p class="lede">
-      Paste a Cisco <b>Event Response (ERP)</b> link. The tool pulls every referenced
-      advisory, reads its official product data, and uses AI to tell you exactly which
-      ASA/FTD devices in <b>your</b> inventory are impacted — as a ready-to-share Excel report.
+      Ask it either way round. Paste a Cisco <b>Event Response (ERP)</b> link and it pulls
+      every referenced advisory, reads its official product data, and uses AI to tell you
+      which ASA/FTD devices in <b>your</b> inventory are impacted — as a ready-to-share Excel
+      report. Or run <code>--api</code> with no link at all and it checks your
+      <b>whole inventory</b> against Cisco's published data, device by device, into an HTML
+      report that names the release fixing each finding.
     </p>
     <div class="cta">
       <a class="btn btn-primary" href="#prereqs">
@@ -271,8 +274,8 @@
       </div>
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 14h6M9 17h6"/></svg>
-        <h3>Excel report</h3>
-        <p>Outputs a timestamped spreadsheet listing impacted firewalls per advisory — ready to hand off.</p>
+        <h3>Two report formats</h3>
+        <p>A timestamped spreadsheet per advisory, or — with <code>--api</code> — an HTML report covering your whole fleet, with clickable advisories and the release that fixes each one.</p>
       </div>
     </div>
   </section>
@@ -283,9 +286,10 @@
       <ul class="check">
         <li><b>uv</b> — <span>Astral's Python tool installer; it manages Python for you. Not sure if you have it? <a href="#get-uv">Check &amp; install it below</a>.</span></li>
         <li><b>Git</b> — <span>uv uses it to fetch the tool from GitHub. Not sure if you have it? <a href="#get-uv">Check &amp; install it below</a>.</span></li>
-        <li><b>A FueliX API key</b> — <span>each person uses their own (see “Get your key” below).</span></li>
+        <li><b>A FueliX API key</b> — <span>for advisory mode; each person uses their own (see “Get your key” below).</span></li>
+        <li><b>Cisco PSIRT API credentials</b> — <span>for inventory mode (<code>--api</code>): a client ID and secret from <a href="https://developer.cisco.com/psirt/">developer.cisco.com/psirt</a>, one per person. You only need the credentials for the mode you use.</span></li>
         <li><b>Your firewall inventory</b> — <span>an Excel <code>.xlsx</code> (sheet <code>FW_List</code>) in the folder you run from.</span></li>
-        <li><b>Internet access</b> — <span>to <code>sec.cloudapps.cisco.com</code> and <code>api.fuelix.ai</code>.</span></li>
+        <li><b>Internet access</b> — <span>to <code>sec.cloudapps.cisco.com</code> and <code>api.fuelix.ai</code>, plus <code>apix.cisco.com</code> and <code>id.cisco.com</code> for <code>--api</code>.</span></li>
       </ul>
 
       <p class="osnote" id="get-uv"><b>Get uv &amp; Git</b> — both are needed before you install the tool. First check whether each is already installed, and install only what's missing. Pick your operating system:</p>
@@ -381,16 +385,30 @@
           no cloning, no virtual environment to activate.
         </li>
         <li>
-          <b>Configure your API key</b> (stored once, per user; used from any folder):
+          <b>Configure your credentials</b> (stored once, per user; used from any folder):
           <pre>caia --config</pre>
+          One pass through everything, and every prompt is skippable — supply only the
+          credentials for the mode you use. The Cisco client secret is never displayed;
+          after you paste it the tool confirms how many characters it captured, then checks
+          the credentials against Cisco before saving.
         </li>
         <li>
-          <b>Run it</b> from the folder that holds your inventory <code>.xlsx</code>, then paste
-          your Cisco ERP link when prompted:
+          <b>Check your whole inventory</b> — no link needed. Cisco's own published data
+          decides, so there is no AI step:
           <pre>cd /path/to/your/inventory-folder</pre>
+          <pre>caia --api</pre>
+          The report <code>impact_report_&lt;date&gt;.html</code> appears in an <code>output</code>
+          folder. Every firewall gets one status — <b>Impacted</b> (with each advisory's
+          severity, CVEs, a link to Cisco and the release that fixes it), <b>Not impacted</b>,
+          or <b>Needs review</b>. A device that could not be checked is never reported as safe;
+          the report says why instead.
+        </li>
+        <li>
+          <b>Or check a single advisory</b> from the same folder, pasting your Cisco ERP link
+          when prompted:
           <pre>caia</pre>
-          The report <code>analysis_output_&lt;date&gt;.xlsx</code> appears in an <code>output</code>
-          folder inside that same folder.
+          The report <code>analysis_output_&lt;date&gt;.xlsx</code> appears in the same
+          <code>output</code> folder.
         </li>
         <li>
           <b>Stay up to date</b> — check your version and update via uv:

@@ -15,13 +15,14 @@ folder once installed.
 
 from __future__ import annotations
 
+import datetime as _dt
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from cisco_advisory_impact_agent import cisco, config, fuelix
+from cisco_advisory_impact_agent import cisco, config, fuelix, html_report, matching, psirt
 from cisco_advisory_impact_agent import inventory as inv
 from cisco_advisory_impact_agent import ui
 from cisco_advisory_impact_agent.report import write_report
@@ -314,3 +315,219 @@ def run(args):
     else:
         shutil.rmtree(temp_dir, ignore_errors=True)
     return 0
+
+
+# --------------------------------------------------------------------------- #
+# Inventory-driven run (`--api`)
+# --------------------------------------------------------------------------- #
+def _resolve_cisco_credentials():
+    """Return (client_id, client_secret) or exit with an actionable message.
+
+    Refuses before any request is made, naming exactly what is missing (FR-048). The AI
+    service key is deliberately not consulted — this mode never calls it (FR-005, FR-036).
+    """
+    client_id = config.resolve(config.CISCO_CLIENT_ID)
+    client_secret = config.resolve(config.CISCO_CLIENT_SECRET)
+    missing = [name for name, value in
+               ((config.CISCO_CLIENT_ID, client_id),
+                (config.CISCO_CLIENT_SECRET, client_secret)) if not value]
+    if missing:
+        die("No Cisco API credentials are configured: " + ", ".join(missing) + " not set.",
+            hint="Run 'caia --config' to set your Cisco client ID and client secret.\n"
+                 "Get them from https://developer.cisco.com/psirt/ (one per person).")
+    return client_id, client_secret
+
+
+def _families_in(inventory):
+    """Distinct lower-cased product families present in the inventory."""
+    seen = []
+    for device in inventory:
+        family = str(device.get("family") or "").strip().lower()
+        if family and family not in seen:
+            seen.append(family)
+    return seen
+
+
+def _load_catalogues(client, families):
+    """Fetch the platform and release catalogues Cisco publishes, per family.
+
+    Only families Cisco can answer about are fetched; anything else is resolved locally to
+    Needs review, so an inventory containing switches does not fail the run.
+    """
+    catalogues = matching.Catalogues()
+    for family in families:
+        if not matching.family_supported(family):
+            continue
+        catalogues.add_platforms(family, client.get_platforms(family))
+        catalogues.add_releases(family, client.get_os_data(family))
+    return catalogues
+
+
+def _describe_check(check):
+    os_type, alias, release = check
+    return f"{os_type}/{alias or '-'}/{release}"
+
+
+def run_api(args):
+    """Assess the whole inventory against Cisco's published advisory data.
+
+    Returns a process exit code. Writes one self-contained HTML report per run.
+    """
+    config.load_local_env()
+
+    output_dir = Path(args.output_dir) if args.output_dir else default_output_dir()
+    interactive = sys.stdin.isatty()
+
+    # 1. Credentials (skipped for a dry run, which contacts nothing).
+    if not args.dry_run:
+        client_id, client_secret = _resolve_cisco_credentials()
+
+    # 2. Inventory.
+    inv_path = resolve_inventory(args.inventory, interactive, sheet=args.sheet)
+    try:
+        inventory = inv.load_inventory(inv_path, args.sheet)
+    except inv.InventoryError as e:
+        die(str(e))
+    if not inventory:
+        die(f"Inventory {inv_path} has no firewall rows.")
+    ui.ok(f"Loaded {ui.bold(str(len(inventory)))} firewalls from {ui.bold(inv_path.name)}.")
+
+    # 3. Dry run: resolve every device to the question that would be asked, contact nothing.
+    if args.dry_run:
+        return _dry_run(inventory)
+
+    # 4. Catalogues, then one question per distinct check.
+    client = psirt.Client(client_id, client_secret)
+    ui.plain()
+    ui.system("Fetching Cisco platform and release catalogues ...")
+    try:
+        catalogues = _load_catalogues(client, _families_in(inventory))
+    except psirt.PsirtAuthError as e:
+        die(f"Cisco rejected the configured credentials: {e}",
+            hint="Re-check them with 'caia --config'.")
+    except psirt.PsirtUnreachableError as e:
+        die(f"Could not reach Cisco: {e}",
+            hint="Check your connection or proxy and try again.")
+
+    checks, unresolved = matching.build_checks(inventory, catalogues)
+    ui.ok(f"{len(inventory)} firewalls collapse to {ui.bold(str(len(checks)))} distinct "
+          f"checks.")
+    if unresolved:
+        ui.info(f"{len(unresolved)} firewall(s) need review before Cisco can be asked.")
+
+    results, partial_cause = _run_checks(client, checks)
+
+    # 5. Verdicts.
+    devices = _assemble_devices(inventory, catalogues, checks, unresolved, results)
+    summary = _build_summary(inv_path, devices, partial_cause)
+    _print_verdict_tally(summary)
+
+    # 6. Report.
+    try:
+        ensure_dirs(output_dir)
+        out = html_report.write_report(devices, summary, str(output_dir))
+    except OSError as e:
+        die(f"Could not write the report to {output_dir}: {e}",
+            hint="Check that the current folder is writable, or pass --output-dir DIR.")
+    ui.plain()
+    ui.ok("Wrote " + ui.bold(str(out)))
+    return 0
+
+
+def _dry_run(inventory):
+    """Show the question each device would put to Cisco, without contacting Cisco."""
+    catalogues = matching.Catalogues()  # empty: no alias can be validated offline
+    ui.plain()
+    ui.system("Dry run - resolving each firewall to the check that would be made. "
+              "Cisco is not contacted.")
+    ui.plain()
+    seen = {}
+    for device in inventory:
+        release = matching.normalize_release(device.get("version"))
+        family = str(device.get("family") or "").strip().lower()
+        alias = (matching.platform_alias_for(device.get("model"), family)
+                 if matching.family_takes_platform(family) else None)
+        label = f"{family or '?'}/{alias or '-'}/{release or '?'}"
+        seen.setdefault(label, []).append(device["name"])
+    for label in sorted(seen):
+        names = seen[label]
+        ui.plain(f"  {ui.bold(label):<44} {ui.dim(str(len(names)) + ' device(s)')}")
+    ui.plain()
+    ui.ok(f"{len(inventory)} firewalls would produce {ui.bold(str(len(seen)))} checks. "
+          "No report written.")
+    return 0
+
+
+def _run_checks(client, checks):
+    """Ask Cisco once per check. Returns ({check: (outcome, advisories)}, partial_cause).
+
+    A failure part-way through stops further requests but keeps every answer already
+    obtained: the remaining devices become Needs review and the report is flagged partial
+    rather than the run being thrown away (FR-016).
+    """
+    results = {}
+    total = len(checks)
+    for index, check in enumerate(checks, 1):
+        ui.plain(ui.dim(f"  [{index}/{total}] {_describe_check(check)}"))
+        os_type, alias, release = check
+        try:
+            outcome, advisories = client.get_advisories(os_type, release, alias)
+        except psirt.PsirtAuthError as e:
+            return results, f"Cisco rejected the access token part-way through: {e}"
+        except psirt.PsirtUnreachableError as e:
+            return results, f"Cisco became unreachable part-way through: {e}"
+        results[check] = (outcome, advisories)
+    return results, None
+
+
+def _assemble_devices(inventory, catalogues, checks, unresolved, results):
+    """Attach a verdict, reason and advisories to every inventory row."""
+    reasons = {id(device): reason for device, reason in unresolved}
+    by_device = {}
+    for check, members in checks.items():
+        outcome, advisories = results.get(check, (None, None))
+        for device in members:
+            by_device[id(device)] = (check, outcome, advisories)
+
+    devices = []
+    for device in inventory:
+        entry = dict(device)
+        reason = reasons.get(id(device))
+        if reason is not None:
+            entry["verdict"] = matching.NEEDS_REVIEW
+            entry["reason"] = reason
+            entry["advisories"] = []
+        else:
+            check, outcome, advisories = by_device.get(id(device), (None, None, None))
+            verdict, reason = matching.verdict_from_outcome(
+                check, catalogues, outcome, advisories,
+                raw_release=device.get("version"))
+            entry["verdict"] = verdict
+            entry["reason"] = reason
+            entry["advisories"] = list(advisories or []) if verdict == matching.IMPACTED else []
+        devices.append(entry)
+    return devices
+
+
+def _build_summary(inv_path, devices, partial_cause):
+    counts = {matching.IMPACTED: 0, matching.NOT_IMPACTED: 0, matching.NEEDS_REVIEW: 0}
+    for device in devices:
+        counts[device["verdict"]] = counts.get(device["verdict"], 0) + 1
+    return {
+        "generated_at": _dt.datetime.now(),
+        "inventory_file": inv_path.name,
+        "device_count": len(devices),
+        "counts": counts,
+        "partial_cause": partial_cause,
+    }
+
+
+def _print_verdict_tally(summary):
+    counts = summary["counts"]
+    ui.plain()
+    _result_line("Impacted", str(counts.get(matching.IMPACTED, 0)), ui.green)
+    _result_line("Not impacted", str(counts.get(matching.NOT_IMPACTED, 0)), ui.gray)
+    _result_line("Needs review", str(counts.get(matching.NEEDS_REVIEW, 0)), ui.yellow)
+    if summary.get("partial_cause"):
+        ui.plain()
+        ui.warn("This run was partial: " + summary["partial_cause"])
