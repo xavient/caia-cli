@@ -182,5 +182,66 @@ class UninstallTests(unittest.TestCase):
         self.assertIn("source or pip", out.lower())
 
 
+# --------------------------------------------------------------------------- #
+# `--api` mode (spec 006)
+# --------------------------------------------------------------------------- #
+class ApiFlagTests(unittest.TestCase):
+    """Parsing and dispatch for the inventory-driven check."""
+
+    def _args(self, **over):
+        base = dict(api=False, url=None, inventory=None, sheet="FW_List",
+                    output_dir=None, dry_run=False, keep_temp=False,
+                    no_update_check=True, yes=False)
+        base.update(over)
+        return types.SimpleNamespace(**base)
+
+    def _run(self, args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = cli.cmd_run(args)
+        return code, buf.getvalue()
+
+    def test_api_flag_parses(self):
+        args = cli.build_parser().parse_args(["--api"])
+        self.assertTrue(args.api)
+
+    def test_api_flag_is_listed_in_help(self):
+        self.assertIn("--api", cli.build_parser().format_help())
+
+    def test_api_defaults_to_off(self):
+        self.assertFalse(cli.build_parser().parse_args([]).api)
+
+    def test_api_dispatches_to_run_api(self):
+        with mock.patch.object(cli.analyzer, "run_api", return_value=0) as run_api, \
+             mock.patch.object(cli.analyzer, "run") as run, \
+             mock.patch.object(cli, "_start_of_run_update_nudge"):
+            code, _out = self._run(self._args(api=True))
+        self.assertEqual(code, 0)
+        run_api.assert_called_once()
+        run.assert_not_called()
+
+    def test_without_api_the_existing_path_is_used(self):
+        with mock.patch.object(cli.analyzer, "run_api") as run_api, \
+             mock.patch.object(cli.analyzer, "run", return_value=0) as run, \
+             mock.patch.object(cli, "_start_of_run_update_nudge"):
+            code, _out = self._run(self._args(api=False, url="https://x/y"))
+        self.assertEqual(code, 0)
+        run.assert_called_once()
+        run_api.assert_not_called()
+
+    def test_api_with_url_is_refused_before_anything_runs(self):
+        """FR-003: the two modes answer different questions; combining them is an error."""
+        with mock.patch.object(cli.analyzer, "run_api") as run_api, \
+             mock.patch.object(cli.analyzer, "run") as run, \
+             mock.patch.object(cli, "_start_of_run_update_nudge") as nudge:
+            code, out = self._run(self._args(api=True, url="https://x/y"))
+        self.assertNotEqual(code, 0)
+        run_api.assert_not_called()
+        run.assert_not_called()
+        nudge.assert_not_called()          # not even the update check runs
+        self.assertIn("--api", out)
+        self.assertIn("--url", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,9 @@ def build_parser():
     ap.add_argument("--yes", "-y", dest="yes", action="store_true",
                     help="Skip confirmation prompts (for scripted/unattended use)")
     # Analysis flags (a supplied flag skips its interactive prompt — FR-025).
+    ap.add_argument("--api", action="store_true",
+                    help="Check your whole inventory against Cisco's published advisory "
+                         "data (no URL needed); writes an HTML report")
     ap.add_argument("--url", help="ERP page URL or single advisory URL (else prompted)")
     ap.add_argument("--inventory",
                     help="Path to an inventory .xlsx (else discovered in the current folder)")
@@ -231,7 +234,22 @@ def _start_of_run_update_nudge(args):
 
 
 def cmd_run(args):
+    """Dispatch to the inventory-driven check or the advisory-driven analysis.
+
+    The two are mutually exclusive: they answer different questions and produce different
+    reports, so combining them is a mistake worth naming rather than silently resolving
+    (FR-003).
+    """
+    if args.api and args.url:
+        ui.fail("--api and --url cannot be combined.")
+        ui.plain(ui.dim(
+            "--api checks your whole inventory against Cisco's published advisory data.\n"
+            "--url analyzes one advisory or ERP page against your inventory.\n"
+            "Run one or the other."))
+        return 2
     _start_of_run_update_nudge(args)
+    if args.api:
+        return analyzer.run_api(args)
     return analyzer.run(args)
 
 
