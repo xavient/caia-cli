@@ -295,6 +295,26 @@ class CrossCuttingTests(_ApiRunBase):
             self.assertIn("9.16.4.67", out)      # normalised from 9.16(4)67
             self.assertIn("ftd/ISA3000/7.4.2.3", out)
 
+    def test_dry_run_separates_checks_from_locally_resolved_devices(self):
+        """A device that would never reach Cisco must not be listed as a check."""
+        with self._run(dry_run=True, creds=("", "")) as (_code, out, _c):
+            asked, _, not_asked = out.partition("Would not reach Cisco")
+            self.assertTrue(not_asked, "expected a locally-resolved section")
+            # Blank release, blank model and an out-of-scope family produce no question.
+            for kind in ("field_missing", "family_unsupported", "model_unmapped"):
+                self.assertIn(kind, not_asked)
+            # ...and none of them appear as something Cisco would be asked.
+            for bogus in ("switch/", "/?", "ISA3000/ "):
+                self.assertNotIn(bogus, asked)
+
+    def test_dry_run_distinguishes_no_platform_from_unmapped(self):
+        with self._run(dry_run=True, creds=("", "")) as (_code, out, _c):
+            asked = out.partition("Would not reach Cisco")[0]
+            # FMC genuinely needs no platform and is asked about.
+            self.assertIn("fmc/(no platform)/", asked)
+            # An unmappable model is not asked about at all.
+            self.assertNotIn("asa/(no platform)/", asked)
+
     def test_unwritable_output_directory_reports_the_path(self):
         blocker = self.workdir / "blocked"
         blocker.write_text("not a directory", encoding="utf-8")

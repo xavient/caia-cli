@@ -435,26 +435,44 @@ def run_api(args):
 
 
 def _dry_run(inventory):
-    """Show the question each device would put to Cisco, without contacting Cisco."""
-    catalogues = matching.Catalogues()  # empty: no alias can be validated offline
+    """Show what a real run would ask Cisco, without contacting Cisco.
+
+    Uses the same resolution the real run uses, so devices that would never reach the API
+    are listed as such rather than shown as questions that would be asked. Alias
+    validation is skipped because that needs Cisco's live platform catalogue — so a model
+    shown here as mappable could still turn out to be one Cisco has not aliased yet.
+    """
     ui.plain()
     ui.system("Dry run - resolving each firewall to the check that would be made. "
               "Cisco is not contacted.")
+
+    catalogues = matching.Catalogues()  # empty: nothing to validate an alias against
+    checks, unresolved = matching.build_checks(inventory, catalogues, validate_alias=False)
+
     ui.plain()
-    seen = {}
-    for device in inventory:
-        release = matching.normalize_release(device.get("version"))
-        family = str(device.get("family") or "").strip().lower()
-        alias = (matching.platform_alias_for(device.get("model"), family)
-                 if matching.family_takes_platform(family) else None)
-        label = f"{family or '?'}/{alias or '-'}/{release or '?'}"
-        seen.setdefault(label, []).append(device["name"])
-    for label in sorted(seen):
-        names = seen[label]
-        ui.plain(f"  {ui.bold(label):<44} {ui.dim(str(len(names)) + ' device(s)')}")
+    ui.plain(ui.bold("Would ask Cisco:"))
+    for check in sorted(checks, key=lambda c: (c[0], c[1] or "", c[2])):
+        os_type, alias, release = check
+        label = f"{os_type}/{alias or '(no platform)'}/{release}"
+        count = len(checks[check])
+        ui.plain(f"  {label:<46} {ui.dim(str(count) + ' device(s)')}")
+
+    if unresolved:
+        ui.plain()
+        ui.plain(ui.bold("Would not reach Cisco - Needs review:"))
+        grouped = {}
+        for device, reason in unresolved:
+            grouped.setdefault(reason.kind, []).append(device["name"])
+        for kind in sorted(grouped):
+            names = grouped[kind]
+            shown = ", ".join(names[:4]) + (" ..." if len(names) > 4 else "")
+            ui.plain(f"  {kind:<26} {len(names):>3} device(s)  {ui.dim(shown)}")
+
     ui.plain()
-    ui.ok(f"{len(inventory)} firewalls would produce {ui.bold(str(len(seen)))} checks. "
-          "No report written.")
+    ui.ok(f"{len(inventory)} firewalls would produce {ui.bold(str(len(checks)))} checks"
+          + (f", with {len(unresolved)} resolved locally as Needs review" if unresolved
+             else "")
+          + ". No report written.")
     return 0
 
 
