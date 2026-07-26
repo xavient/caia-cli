@@ -12,8 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cisco_advisory_impact_agent import html_report as hr
-from cisco_advisory_impact_agent import matching as m
+from caia import html_report as hr
+from caia import matching as m
 from tests.fixtures import psirt_responses as fx
 
 

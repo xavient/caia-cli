@@ -12,7 +12,7 @@ import argparse
 import os
 import sys
 
-from cisco_advisory_impact_agent import analyzer, config, ui, version
+from caia import analyzer, config, ui, version
 
 
 class _Parser(argparse.ArgumentParser):

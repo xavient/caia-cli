@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cisco-advisory-impact-agent"
+name = "caia-cli"
 description = "Agentic firewall impact analysis for Cisco security advisories"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -17,11 +17,11 @@ dependencies = [
 dynamic = ["version"]
 
 [project.scripts]
-caia = "cisco_advisory_impact_agent.cli:main"
+caia = "caia.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/xavient/cisco-advisory-impact-agent"
-Repository = "https://github.com/xavient/cisco-advisory-impact-agent"
+Homepage = "https://github.com/xavient/caia-cli"
+Repository = "https://github.com/xavient/caia-cli"
 
 # The committed VERSION file is the single source of truth for the product version
 # (constitution "Versioning & releases" gate). setuptools reads its raw contents here and
@@ -31,4 +31,4 @@ Repository = "https://github.com/xavient/cisco-advisory-impact-agent"
 version = { file = "VERSION" }
 
 [tool.setuptools]
-packages = ["cisco_advisory_impact_agent"]
+packages = ["caia"]

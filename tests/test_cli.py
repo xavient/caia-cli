@@ -18,7 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cisco_advisory_impact_agent import cli, version  # noqa: E402
+from caia import cli, version  # noqa: E402
 
 
 class HelpTests(unittest.TestCase):

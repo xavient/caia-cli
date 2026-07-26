@@ -30,8 +30,8 @@
 # network to fetch uv, to install (in --live/--git mode), and to reach Cisco for a real run.
 set -euo pipefail
 
-REPO_URL="https://github.com/xavient/cisco-advisory-impact-agent"
-RELEASES_API="https://api.github.com/repos/xavient/cisco-advisory-impact-agent/releases/latest"
+REPO_URL="https://github.com/xavient/caia-cli"
+RELEASES_API="https://api.github.com/repos/xavient/caia-cli/releases/latest"
 IMAGE="python:3.9-slim"   # 3.9 is the minimum supported Python — install on the floor
 MODE="local"
 GIT_REF=""
@@ -129,7 +129,7 @@ export PATH="$HOME/.local/bin:$PATH"
 uv --version
 
 echo "== uv tool install (the documented command) =="
-uv tool install cisco-advisory-impact-agent --from "$INSTALL_FROM"
+uv tool install caia-cli --from "$INSTALL_FROM"
 
 echo "== prepare a working folder with an inventory =="
 mkdir -p /work && cd /work

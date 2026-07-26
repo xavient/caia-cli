@@ -19,7 +19,7 @@ import datetime as _dt
 import html
 from pathlib import Path
 
-from cisco_advisory_impact_agent import matching as m
+from caia import matching as m
 
 FILENAME_PREFIX = "impact_report_"
 
