@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from cisco_advisory_impact_agent import fuelix, ui
+from caia import fuelix, ui
 
 APP_DIR_NAME = "caia"
 CONFIG_FILE_NAME = "config"
@@ -193,7 +193,7 @@ def _verify_cisco(client_id, client_secret, interactive):
 
     No message here contains any part of a credential (FR-049).
     """
-    from cisco_advisory_impact_agent import psirt
+    from caia import psirt
 
     ui.plain()
     ui.system("Checking the Cisco credentials ...")

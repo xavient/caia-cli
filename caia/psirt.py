@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from cisco_advisory_impact_agent.matching import (
+from caia.matching import (
     HAS_ADVISORIES,
     INCOMPLETE,
     INVALID_VERSION,

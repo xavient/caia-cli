@@ -19,9 +19,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cisco_advisory_impact_agent import analyzer
-from cisco_advisory_impact_agent import matching as m
-from cisco_advisory_impact_agent import psirt
+from caia import analyzer
+from caia import matching as m
+from caia import psirt
 from tests.fixtures import psirt_responses as fx
 from tests.fixtures.inventory import ROWS, usable_row_count, write_fixture_inventory
 

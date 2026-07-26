@@ -122,11 +122,23 @@ run the tool from; the report is written to an `output/` folder next to it.
 With `uv` on your machine, install the tool straight from GitHub:
 
 ```bash
-uv tool install cisco-advisory-impact-agent --from git+https://github.com/xavient/cisco-advisory-impact-agent
+uv tool install caia-cli --from git+https://github.com/xavient/caia-cli
 ```
 
 This puts a single **`caia`** command on your PATH. There is no
 repository to clone and no virtual environment to create or activate.
+
+> **Upgrading from the old name?** Before version 3.0.0 the tool installed as
+> `cisco-advisory-impact-agent`. Both own the `caia` command, so remove the old one first — then
+> run the install above:
+>
+> ```bash
+> uv tool uninstall cisco-advisory-impact-agent
+> ```
+>
+> Your saved credentials are stored outside the tool and are **not** touched by this, so there's
+> no need to re-run `--config`. Note that `caia --update` cannot make this jump for you: the
+> distribution name changed, so an old install has to be replaced with the command above.
 
 Then set your FueliX API key once (stored per-user, used from any folder):
 
@@ -177,7 +189,7 @@ on it behaves exactly like the uv install — use it as described in [Run it](#r
 - **Activate first, every session.** In each new terminal, re-run the activation command
   (`source .venv/bin/activate` on macOS/Linux, `.venv\Scripts\Activate.ps1` on Windows) before
   using the command. If you don't want to activate, call it by full path — e.g.
-  `.venv/bin/caia` — or run `python -m cisco_advisory_impact_agent.cli`.
+  `.venv/bin/caia` — or run `python -m caia.cli`.
 - **Updating is manual here.** `--update` is uv-specific and will report that uv wasn't found. To
   update, download the newer ZIP and re-run `python -m pip install .` in your environment. Pass
   `--no-update-check` to skip the start-of-run version check.
@@ -323,8 +335,8 @@ delete that file yourself if you want it gone.
 
 - `--uninstall` is uv-specific. If you installed [without uv](#install-without-uv-python-only), it
   reports there's nothing to uninstall — remove it with the Python tooling you used
-  (e.g. `pip uninstall cisco-advisory-impact-agent`).
-- If uv can't be found, it prints the exact manual command: `uv tool uninstall cisco-advisory-impact-agent`.
+  (e.g. `pip uninstall caia-cli`).
+- If uv can't be found, it prints the exact manual command: `uv tool uninstall caia-cli`.
 - On Windows, if the running command can't remove itself, close the terminal and run that manual
   command from a fresh shell.
 - The exit status is script-friendly: `0` once the tool is gone (including when it was already not
@@ -444,7 +456,7 @@ to suppress it everywhere.
 <details>
 <summary>How it works & how to hand it out</summary>
 
-**Package layout** (`cisco_advisory_impact_agent/`)
+**Package layout** (`caia/`)
 
 | Module | Responsibility |
 | ------ | -------------- |
@@ -466,6 +478,6 @@ combos are impacted and the tool expands them back into firewall names.
 **Handing it to teammates:** point them at the install command above. Each teammate supplies
 their own API key (`--config`) and inventory.
 
-**Local development:** install from a checkout with `uv tool install --from . cisco-advisory-impact-agent --force`, and run the tests with `python -m unittest discover -s tests`. See `CONTRIBUTING.md` for the release process.
+**Local development:** install from a checkout with `uv tool install --from . caia-cli --force`, and run the tests with `python -m unittest discover -s tests`. See `CONTRIBUTING.md` for the release process.
 
 </details>

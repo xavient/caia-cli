@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unittest
 
-from cisco_advisory_impact_agent import matching as m
+from caia import matching as m
 from tests.fixtures import psirt_responses as fx
 
 

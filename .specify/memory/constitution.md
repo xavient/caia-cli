@@ -1,27 +1,21 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 2.1.0 → 2.2.0
-Rationale: Enacted as a prerequisite of spec 006 (inventory-driven vulnerability check via the
-           Cisco PSIRT API). Four changes, none of which removes or redefines a principle, so the
-           bump is MINOR. (1) Principle IV now states the *substance* of the undecided result —
-           it must be labelled undecided and never guessed — while allowing each mode the clearest
-           label for its own report; `Indeterminate` (advisory-driven) and `Needs review`
-           (inventory-driven) are both conforming. The same principle now also makes explicit what
-           was previously only implied: a "not affected" determination MUST rest on positive
-           confirmation, not on the absence of a result. (2) Source of truth admits Cisco's PSIRT
-           openVuln advisory API alongside ERP pages and CSAF JSON. (3) Networking admits
-           `apix.cisco.com` and `id.cisco.com`, scoped, with an explicit note on what is sent.
-           (4) Inputs/outputs records the `impact_report_*.html` report the new mode writes.
-           This constitution's own version is independent of the product version.
+Version change: 2.2.0 → 2.2.1
+Rationale: The GitHub repository was renamed `xavient/cisco-advisory-impact-agent` →
+           `xavient/caia-cli` and the distribution renamed `cisco-advisory-impact-agent` →
+           `caia-cli`, aligning both with the `caia` command the tool has always installed. The
+           only change here is the example install command in the Distribution constraint, which
+           must stay accurate per the Documentation gate. No principle, rule, or gate changes in
+           substance, so the bump is PATCH. The product name ("Cisco Advisory Impact Agent") is
+           unchanged — `caia-cli` names the artifact, not the product. This constitution's own
+           version is independent of the product version.
 
-Modified principles:
-  - IV. Conservative & Traceable Analysis (undecided label is mode-appropriate but mandatory;
-    "not affected" now explicitly requires positive confirmation; PSIRT API added as traceable
-    source data; AI-normalization clause scoped to modes that use AI)
+Modified principles: (none)
 Added sections: (none)
 Modified sections:
-  - Technology & Data Constraints (Source of truth, Networking, Inputs/outputs bullets)
+  - Technology & Data Constraints (Distribution bullet: install command reflects the new
+    distribution name)
 Removed sections: (none)
 
 Templates requiring updates:
@@ -29,9 +23,13 @@ Templates requiring updates:
   - .specify/templates/spec-template.md ✅ aligned (no constitution references)
   - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
 
-Follow-up TODOs: README.md and docs/index.html must document the new mode, its Cisco credential
-           prerequisite, and its HTML output before spec 006 merges (Documentation quality gate).
+Follow-up TODOs: (none)
 
+Previous version 2.2.0 (2026-07-25): enacted as a prerequisite of spec 006 (inventory-driven
+vulnerability check via the Cisco PSIRT API). Principle IV made the undecided label mode-appropriate
+but mandatory and required positive confirmation for "not affected"; Technology & Data Constraints
+admitted the PSIRT openVuln API as a source of truth, `apix.cisco.com`/`id.cisco.com` as scoped
+network destinations, and the `impact_report_*.html` output. MINOR.
 Previous version 2.1.0 (2026-07-18): relaxed Principle II so a `uv` tool install is the primary,
 recommended distribution rather than the sole one, adding `pip install .` from a source checkout
 as a supported fallback; Technology & Data Constraints Distribution bullet updated to match. MINOR.
@@ -132,7 +130,7 @@ a personal credential; leaking either is a direct harm.
 
 - Language/runtime: Python 3.9 or newer.
 - Distribution: the recommended path installs, runs, and updates the tool as a `uv` tool
-  (`uv tool install cisco-advisory-impact-agent --from git+<repo>`); `uv` is an external
+  (`uv tool install caia-cli --from git+<repo>`); `uv` is an external
   prerequisite on the user's machine, not a bundled runtime dependency. A `pip install .` from a
   source checkout (into a virtual environment) is a supported fallback where `uv` is unavailable;
   `--update` is uv-specific and does not apply on that path. The product version is single-sourced
@@ -225,4 +223,4 @@ Compliance is verified at review time. Dependent Spec Kit artifacts (plan, spec,
 tasks templates and their generated documents) MUST remain consistent with the principles
 above; the Constitution Check in the planning workflow enforces this on each feature.
 
-**Version**: 2.2.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-25
+**Version**: 2.2.1 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-25

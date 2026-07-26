@@ -8,7 +8,7 @@ Vulnerable" sections plus the enumerated affected releases, and ask the FueliX A
 which firewalls in your inventory are impacted. Writes a timestamped Excel report.
 
 This module holds the analysis run flow; the command-line entry point is
-`cisco_advisory_impact_agent.cli`. Inputs are read from, and the report is written
+`caia.cli`. Inputs are read from, and the report is written
 to, the current working folder (an `output/` subfolder), so the tool works from any
 folder once installed.
 """
@@ -22,10 +22,10 @@ import tempfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from cisco_advisory_impact_agent import cisco, config, fuelix, html_report, matching, psirt
-from cisco_advisory_impact_agent import inventory as inv
-from cisco_advisory_impact_agent import ui
-from cisco_advisory_impact_agent.report import write_report
+from caia import cisco, config, fuelix, html_report, matching, psirt
+from caia import inventory as inv
+from caia import ui
+from caia.report import write_report
 
 CISCO_HOST = "sec.cloudapps.cisco.com"
 

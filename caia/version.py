@@ -18,9 +18,9 @@ import urllib.request
 from importlib.metadata import PackageNotFoundError, version as _dist_version
 from pathlib import Path
 
-DIST_NAME = "cisco-advisory-impact-agent"
-DEFAULT_REPO = "xavient/cisco-advisory-impact-agent"  # owner/name of the GitHub repo for release + version checks
-UA = {"User-Agent": "cisco-advisory-impact-agent"}
+DIST_NAME = "caia-cli"
+DEFAULT_REPO = "xavient/caia-cli"  # owner/name of the GitHub repo for release + version checks
+UA = {"User-Agent": "caia-cli"}
 
 # VERSION lives at the repo root, one level above this package (used only for source-tree runs).
 _VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"

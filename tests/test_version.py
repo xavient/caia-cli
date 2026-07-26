@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cisco_advisory_impact_agent import version  # noqa: E402
+from caia import version  # noqa: E402
 
 
 class ParseVersionTests(unittest.TestCase):
@@ -100,7 +100,7 @@ class _Proc:
 
 class UvToolListNamesTests(unittest.TestCase):
     _LISTING = (
-        "cisco-advisory-impact-agent v1.2.3\n"
+        "caia-cli v1.2.3\n"
         "- caia\n"
         "ruff v0.4.0\n"
         "- ruff\n"
@@ -109,7 +109,7 @@ class UvToolListNamesTests(unittest.TestCase):
     def test_parses_top_level_names_only(self):
         with mock.patch.object(version.subprocess, "run", return_value=_Proc(0, self._LISTING)):
             names = version.uv_tool_list_names("/usr/bin/uv")
-        self.assertEqual(names, {"cisco-advisory-impact-agent", "ruff"})
+        self.assertEqual(names, {"caia-cli", "ruff"})
 
     def test_nonzero_returns_empty(self):
         with mock.patch.object(version.subprocess, "run", return_value=_Proc(1, "boom")):

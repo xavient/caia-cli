@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cisco_advisory_impact_agent import config, fuelix  # noqa: E402
+from caia import config, fuelix  # noqa: E402
 
 
 class ConfigBaseDirTests(unittest.TestCase):
@@ -196,7 +196,7 @@ class RunConfigTests(unittest.TestCase):
                 raise token
             return token or "a-token"
 
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
 
         with mock.patch.object(config, "config_dir", return_value=self.cfg_dir), \
              mock.patch.object(config, "config_path", return_value=self.cfg_path), \
@@ -290,7 +290,7 @@ class RunConfigTests(unittest.TestCase):
             self.assertIn("accepted", out.lower())
 
     def test_rejected_credentials_show_ciscos_reason_and_are_not_saved(self):
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         err = psirt.PsirtAuthError("Cisco rejected the credentials (HTTP 401): "
                                    "invalid_client")
         with self._session(visible=["bad-id"], secrets=["k", "bad-secret"],
@@ -304,7 +304,7 @@ class RunConfigTests(unittest.TestCase):
         self.assertNotIn(config.CISCO_CLIENT_ID, saved)
 
     def test_rejection_preserves_previously_saved_cisco_values(self):
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         existing = {config.CISCO_CLIENT_ID: "good-old-id",
                     config.CISCO_CLIENT_SECRET: "good-old-secret"}
         with self._session(visible=["new-bad-id"], secrets=["k", "new-bad-secret"],
@@ -317,7 +317,7 @@ class RunConfigTests(unittest.TestCase):
 
     def test_unreachable_is_distinct_from_rejected_and_can_be_saved(self):
         """FR-043: a proxy outage must never block configuration."""
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         err = psirt.PsirtUnreachableError("Cisco could not be reached (URLError). "
                                          "This is a connectivity problem, not a "
                                          "credential problem.")
@@ -330,7 +330,7 @@ class RunConfigTests(unittest.TestCase):
         self.assertEqual(saved[config.CISCO_CLIENT_SECRET], "s")
 
     def test_unreachable_declined_does_not_save(self):
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         with self._session(visible=["id"], secrets=["k", "s"],
                            token=psirt.PsirtUnreachableError("offline"),
                            confirm=False) as (code, _out, _t):
@@ -339,7 +339,7 @@ class RunConfigTests(unittest.TestCase):
         self.assertNotIn(config.CISCO_CLIENT_SECRET, saved)
 
     def test_unreachable_in_a_non_interactive_session_saves_without_prompting(self):
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         with self._session(visible=["id"], secrets=["k", "s"],
                            token=psirt.PsirtUnreachableError("offline"),
                            isatty=False) as (code, _out, _t):
@@ -348,7 +348,7 @@ class RunConfigTests(unittest.TestCase):
 
     # --- hygiene ---------------------------------------------------------- #
     def test_no_credential_fragment_in_any_verification_message(self):
-        from cisco_advisory_impact_agent import psirt
+        from caia import psirt
         secret = "leak-me-if-you-can"
         outcomes = [None,
                     psirt.PsirtAuthError("rejected"),
