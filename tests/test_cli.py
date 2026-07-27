@@ -18,7 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from caia import cli, version  # noqa: E402
+from caia import cli, config, version  # noqa: E402
 
 
 class HelpTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class HelpTests(unittest.TestCase):
 
     def test_help_still_lists_options(self):
         text = cli.build_parser().format_help()
-        for flag in ("--config", "--version", "--url", "--dry-run"):
+        for flag in ("--config", "--version", "--inventory", "--output-dir"):
             self.assertIn(flag, text)
 
     def test_errors_still_show_usage(self):
@@ -52,7 +52,7 @@ class ErrorOutputTests(unittest.TestCase):
         # The error line comes first, then the same options list as --help.
         self.assertIn("error: unrecognized arguments: --nope", out)
         self.assertLess(out.index("error:"), out.index("--config"))
-        for flag in ("--config", "--version", "--dry-run"):
+        for flag in ("--config", "--version", "--inventory"):
             self.assertIn(flag, out)
 
 
@@ -64,7 +64,7 @@ class UninstallTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.existing_cfg = Path(self._tmp.name) / "config"
-        self.existing_cfg.write_text("FUELIX_API_KEY=x\n", encoding="utf-8")
+        self.existing_cfg.write_text("CISCO_CLIENT_ID=x\n", encoding="utf-8")
         self.missing_cfg = Path(self._tmp.name) / "nope"
 
     def _run(self, yes=False):
@@ -183,14 +183,13 @@ class UninstallTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
-# `--api` mode (spec 006)
+# Default run dispatch (spec 007)
 # --------------------------------------------------------------------------- #
-class ApiFlagTests(unittest.TestCase):
-    """Parsing and dispatch for the inventory-driven check."""
+class DefaultRunTests(unittest.TestCase):
+    """With one mode left, `caia` and no options runs the inventory-driven check."""
 
     def _args(self, **over):
-        base = dict(api=False, url=None, inventory=None, sheet="FW_List",
-                    output_dir=None, dry_run=False, keep_temp=False,
+        base = dict(inventory=None, sheet="FW_List", output_dir=None,
                     no_update_check=True, yes=False)
         base.update(over)
         return types.SimpleNamespace(**base)
@@ -201,46 +200,110 @@ class ApiFlagTests(unittest.TestCase):
             code = cli.cmd_run(args)
         return code, buf.getvalue()
 
-    def test_api_flag_parses(self):
-        args = cli.build_parser().parse_args(["--api"])
-        self.assertTrue(args.api)
-
-    def test_api_flag_is_listed_in_help(self):
-        self.assertIn("--api", cli.build_parser().format_help())
-
-    def test_api_defaults_to_off(self):
-        self.assertFalse(cli.build_parser().parse_args([]).api)
-
-    def test_api_dispatches_to_run_api(self):
-        with mock.patch.object(cli.analyzer, "run_api", return_value=0) as run_api, \
-             mock.patch.object(cli.analyzer, "run") as run, \
+    def test_no_options_dispatches_to_the_check(self):
+        with mock.patch.object(cli.analyzer, "run", return_value=0) as run, \
              mock.patch.object(cli, "_start_of_run_update_nudge"):
-            code, _out = self._run(self._args(api=True))
-        self.assertEqual(code, 0)
-        run_api.assert_called_once()
-        run.assert_not_called()
-
-    def test_without_api_the_existing_path_is_used(self):
-        with mock.patch.object(cli.analyzer, "run_api") as run_api, \
-             mock.patch.object(cli.analyzer, "run", return_value=0) as run, \
-             mock.patch.object(cli, "_start_of_run_update_nudge"):
-            code, _out = self._run(self._args(api=False, url="https://x/y"))
+            code, _out = self._run(self._args())
         self.assertEqual(code, 0)
         run.assert_called_once()
-        run_api.assert_not_called()
 
-    def test_api_with_url_is_refused_before_anything_runs(self):
-        """FR-003: the two modes answer different questions; combining them is an error."""
-        with mock.patch.object(cli.analyzer, "run_api") as run_api, \
-             mock.patch.object(cli.analyzer, "run") as run, \
-             mock.patch.object(cli, "_start_of_run_update_nudge") as nudge:
-            code, out = self._run(self._args(api=True, url="https://x/y"))
-        self.assertNotEqual(code, 0)
-        run_api.assert_not_called()
-        run.assert_not_called()
-        nudge.assert_not_called()          # not even the update check runs
-        self.assertIn("--api", out)
+    def test_removed_options_are_absent_from_the_parser(self):
+        """FR-008: none of the retired options may be accepted or advertised."""
+        help_text = cli.build_parser().format_help()
+        for opt in ("--api", "--url", "--dry-run", "--keep-temp", "--no-keep-temp"):
+            self.assertNotIn(opt, help_text, f"{opt} still advertised")
+            with self.assertRaises(SystemExit):
+                cli.build_parser().parse_args([opt])
+
+    def test_surviving_options_still_parse(self):
+        args = cli.build_parser().parse_args(
+            ["--inventory", "fw.xlsx", "--sheet", "S", "--output-dir", "out",
+             "--no-update-check", "--yes"])
+        self.assertEqual(args.inventory, "fw.xlsx")
+        self.assertEqual(args.sheet, "S")
+        self.assertEqual(args.output_dir, "out")
+        self.assertTrue(args.no_update_check)
+        self.assertTrue(args.yes)
+
+
+# --------------------------------------------------------------------------- #
+# Removed-option guard (spec 007 FR-010..FR-012)
+# --------------------------------------------------------------------------- #
+class RemovedOptionGuardTests(unittest.TestCase):
+    """A withdrawn option refuses by name, before anything else happens."""
+
+    REMOVED = ("--api", "--url", "--keep-temp", "--no-keep-temp", "--dry-run")
+
+    def _main(self, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), \
+             mock.patch.object(cli.ui, "banner"):
+            try:
+                code = cli.main(argv)
+            except SystemExit as exc:
+                code = exc.code
+        return code, buf.getvalue()
+
+    def test_each_removed_option_is_refused_by_name(self):
+        for opt in self.REMOVED:
+            with self.subTest(opt=opt):
+                code, out = self._main([opt])
+                self.assertEqual(code, 2, f"{opt} should exit 2")
+                self.assertIn(opt, out)
+                self.assertIn("has been removed", out)
+
+    def test_the_value_form_of_a_removed_option_is_refused(self):
+        code, out = self._main(["--url=https://example.test/x"])
+        self.assertEqual(code, 2)
         self.assertIn("--url", out)
+        self.assertIn("has been removed", out)
+
+    def test_refusal_states_what_to_run_instead(self):
+        _code, out = self._main(["--api"])
+        self.assertIn("caia", out)
+
+    def test_a_removed_option_outranks_help(self):
+        """FR-011: argparse would print help and exit 0; the guard must not let it."""
+        for argv in (["--api", "--help"], ["--help", "--api"]):
+            with self.subTest(argv=argv):
+                code, out = self._main(argv)
+                self.assertEqual(code, 2)
+                self.assertIn("--api", out)
+                self.assertNotIn("show this help message", out)
+
+    def test_a_removed_option_outranks_uninstall_and_does_not_uninstall(self):
+        """The footgun this rule exists for: --dry-run must not mean "really uninstall"."""
+        with mock.patch.object(cli.version, "perform_uninstall") as remove, \
+             mock.patch.object(cli.version, "classify_uninstall") as classify:
+            code, out = self._main(["--uninstall", "--dry-run"])
+        self.assertEqual(code, 2)
+        self.assertIn("--dry-run", out)
+        remove.assert_not_called()
+        classify.assert_not_called()
+
+    def test_a_removed_option_outranks_version_and_config(self):
+        for other in ("--version", "--config"):
+            with self.subTest(other=other):
+                with mock.patch.object(cli.config, "run_config") as run_config, \
+                     mock.patch.object(cli.version, "read_installed_version") as read:
+                    code, _out = self._main([other, "--api"])
+                self.assertEqual(code, 2)
+                run_config.assert_not_called()
+                read.assert_not_called()
+
+    def test_a_resembling_option_gets_the_ordinary_error(self):
+        """FR-012: an abbreviation or typo must not claim the option was removed."""
+        for opt in ("--dry", "--urls", "--ap"):
+            with self.subTest(opt=opt):
+                code, out = self._main([opt])
+                self.assertEqual(code, 2)
+                self.assertNotIn("has been removed", out)
+                self.assertIn("unrecognized arguments", out)
+
+    def test_a_clean_command_line_is_untouched_by_the_guard(self):
+        self.assertIsNone(cli.refuse_removed_options([]))
+        self.assertIsNone(cli.refuse_removed_options(["--inventory", "fw.xlsx"]))
+        self.assertIsNone(cli.refuse_removed_options(["--no-update-check"]))
 
 
 if __name__ == "__main__":

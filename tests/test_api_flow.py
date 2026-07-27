@@ -1,4 +1,4 @@
-"""End-to-end tests for the `--api` run flow (spec 006). No network access.
+"""End-to-end tests for the run flow (spec 006, retained by spec 007). No network access.
 
 `psirt.Client` is replaced with a scripted fake, so the whole path — inventory loading,
 catalogue indexing, deduplication, verdict derivation, report writing — is exercised
@@ -80,9 +80,8 @@ class _ApiRunBase(unittest.TestCase):
         self.outdir = self.workdir / "output"
 
     def _args(self, **over):
-        base = dict(api=True, url=None, inventory=str(self.inv_path), sheet="FW_List",
-                    output_dir=str(self.outdir), dry_run=False, keep_temp=False,
-                    no_update_check=True, yes=True)
+        base = dict(inventory=str(self.inv_path), sheet="FW_List",
+                    output_dir=str(self.outdir), no_update_check=True, yes=True)
         base.update(over)
         return types.SimpleNamespace(**base)
 
@@ -100,7 +99,7 @@ class _ApiRunBase(unittest.TestCase):
              mock.patch("sys.stdin.isatty", return_value=False), \
              contextlib.redirect_stdout(buf):
             try:
-                code = analyzer.run_api(self._args(**over))
+                code = analyzer.run(self._args(**over))
             except SystemExit as exc:
                 code = exc.code
             yield code, buf.getvalue(), client
@@ -230,13 +229,6 @@ class ApiRunTests(_ApiRunBase):
             self.assertIn("rejected", out.lower())
         self.assertFalse(list(self.outdir.glob("*.html")))
 
-    def test_ai_service_key_is_never_consulted(self):
-        with mock.patch.object(analyzer, "fuelix") as fake_fuelix:
-            with self._run() as (code, _out, _c):
-                self.assertEqual(code, 0)
-            fake_fuelix.assert_not_called()
-            self.assertFalse(fake_fuelix.method_calls)
-
     # --- credential hygiene ----------------------------------------------- #
     def test_no_credential_value_appears_in_output_or_report(self):
         secret = "sup3r-s3cret-value"
@@ -280,40 +272,6 @@ class CrossCuttingTests(_ApiRunBase):
             with self._run(client=Interrupting()):
                 pass
         self.assertFalse(list(self.outdir.glob("*.html")), "no report on interrupt")
-
-    def test_dry_run_contacts_nothing_and_writes_nothing(self):
-        client = FakeClient()
-        with self._run(client=client, dry_run=True, creds=("", "")) as (code, out, _c):
-            self.assertEqual(code, 0)
-            self.assertIn("Cisco is not contacted", out)
-            self.assertIn("No report written", out)
-        self.assertEqual(client.asked, [])
-        self.assertFalse(list(self.outdir.glob("*.html")))
-
-    def test_dry_run_shows_the_normalised_checks(self):
-        with self._run(dry_run=True, creds=("", "")) as (_code, out, _c):
-            self.assertIn("9.16.4.67", out)      # normalised from 9.16(4)67
-            self.assertIn("ftd/ISA3000/7.4.2.3", out)
-
-    def test_dry_run_separates_checks_from_locally_resolved_devices(self):
-        """A device that would never reach Cisco must not be listed as a check."""
-        with self._run(dry_run=True, creds=("", "")) as (_code, out, _c):
-            asked, _, not_asked = out.partition("Would not reach Cisco")
-            self.assertTrue(not_asked, "expected a locally-resolved section")
-            # Blank release, blank model and an out-of-scope family produce no question.
-            for kind in ("field_missing", "family_unsupported", "model_unmapped"):
-                self.assertIn(kind, not_asked)
-            # ...and none of them appear as something Cisco would be asked.
-            for bogus in ("switch/", "/?", "ISA3000/ "):
-                self.assertNotIn(bogus, asked)
-
-    def test_dry_run_distinguishes_no_platform_from_unmapped(self):
-        with self._run(dry_run=True, creds=("", "")) as (_code, out, _c):
-            asked = out.partition("Would not reach Cisco")[0]
-            # FMC genuinely needs no platform and is asked about.
-            self.assertIn("fmc/(no platform)/", asked)
-            # An unmappable model is not asked about at all.
-            self.assertNotIn("asa/(no platform)/", asked)
 
     def test_unwritable_output_directory_reports_the_path(self):
         blocker = self.workdir / "blocked"

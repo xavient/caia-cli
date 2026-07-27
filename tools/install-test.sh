@@ -21,7 +21,7 @@
 #   --live     the latest published GitHub release  -- what a real user gets today
 #   --git REF  a specific branch/tag/commit
 #
-# For live testing of `caia --api` you need Cisco PSIRT credentials. Run `caia --config`
+# For a live run you need Cisco PSIRT credentials. Run `caia --config`
 # inside the container (--shell mode) and paste them; they live only in that container and
 # vanish when it exits, so you re-enter them each run. That is the trade for never having
 # host credentials inside a test container.
@@ -184,46 +184,37 @@ command -v caia
 echo "== --version =="
 caia --version
 
-echo "== --help lists both modes =="
+echo "== --help works and advertises no removed option =="
 caia --help >/dev/null && echo "help OK"
-caia --help | grep -q -- "--api" && echo "--api present" || echo "--api ABSENT (expected on releases before 2.3.0)"
+for opt in --api --url --dry-run --keep-temp --no-keep-temp; do
+  caia --help | grep -q -- "$opt" && { echo "FAIL: $opt is still advertised"; exit 1; }
+done
+echo "no removed options in help OK"
 
-URL="https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-test-abcd1234"
-
-echo "== advisory mode: no FueliX key must exit non-zero and name --config =="
-if caia --url "$URL" --inventory inventory.xlsx --no-update-check; then
-  echo "FAIL: expected a non-zero exit when no API key is configured"; exit 1
-fi
-echo "key gate OK (exited non-zero)"
-
-echo "== advisory mode: dry-run writes a spreadsheet report =="
-caia --dry-run --url "$URL" --inventory inventory.xlsx --no-update-check
-ls output/analysis_output_*.xlsx >/dev/null 2>&1 && echo "spreadsheet report OK" || { echo "FAIL: no report"; exit 1; }
-
-# The remaining checks only apply once --api exists in the installed version.
-if caia --help | grep -q -- "--api"; then
-  echo "== inventory mode: mutually exclusive with --url =="
-  if caia --api --url "$URL" --inventory inventory.xlsx --no-update-check; then
-    echo "FAIL: expected non-zero when --api and --url are combined"; exit 1
+echo "== a removed option is refused by name, and does not act =="
+for opt in --api --url=X --dry-run --keep-temp --no-keep-temp; do
+  if caia "$opt" --no-update-check; then
+    echo "FAIL: $opt should have exited non-zero"; exit 1
   fi
-  echo "mutual exclusion OK"
+done
+echo "removed-option guard OK (each exited non-zero)"
 
-  echo "== inventory mode: no Cisco credentials must exit non-zero and name --config =="
-  if caia --api --inventory inventory.xlsx --no-update-check; then
-    echo "FAIL: expected non-zero exit with no Cisco credentials"; exit 1
-  fi
-  echo "credential gate OK (exited non-zero)"
-
-  echo "== inventory mode: --dry-run resolves checks with no credentials and no network =="
-  caia --api --dry-run --inventory inventory.xlsx --no-update-check
-  echo "dry-run OK"
-
-  echo "== inventory mode: dry-run wrote no report =="
-  ls output/impact_report_*.html >/dev/null 2>&1 && { echo "FAIL: dry-run must not write a report"; exit 1; }
-  echo "no-report-on-dry-run OK"
-else
-  echo "== skipping --api checks: not present in this version =="
+echo "== a removed option outranks --uninstall (must not uninstall) =="
+if caia --uninstall --dry-run --yes; then
+  echo "FAIL: expected non-zero and no uninstall"; exit 1
 fi
+command -v caia >/dev/null || { echo "FAIL: the tool uninstalled itself"; exit 1; }
+echo "precedence OK (still installed)"
+
+echo "== no Cisco credentials must exit non-zero and name --config =="
+if caia --inventory inventory.xlsx --no-update-check; then
+  echo "FAIL: expected non-zero exit with no Cisco credentials"; exit 1
+fi
+echo "credential gate OK (exited non-zero)"
+
+echo "== a refused run writes no report =="
+ls output/impact_report_*.html >/dev/null 2>&1 && { echo "FAIL: a refused run must not write a report"; exit 1; }
+echo "no-report-on-refusal OK"
 
 echo
 echo "ALL CHECKS PASSED"
@@ -238,16 +229,13 @@ echo "  Ready: caia is installed, and /work has an inventory.xlsx."
 echo
 echo "  Offline checks (no credentials needed):"
 echo "    caia --version"
-echo "    caia --api --dry-run --inventory inventory.xlsx --no-update-check"
+echo "    caia --help"
+echo "    caia --inventory inventory.xlsx --no-update-check   # refuses: no credentials"
 echo
-echo "  Live inventory check (needs Cisco PSIRT credentials):"
-echo "    caia --config      # skip the FueliX prompts; paste the Cisco ID + secret"
-echo "    caia --api --inventory inventory.xlsx --no-update-check"
+echo "  Live check (needs Cisco PSIRT credentials):"
+echo "    caia --config      # paste the Cisco client ID + secret"
+echo "    caia --inventory inventory.xlsx --no-update-check"
 echo "    # then open output/impact_report_*.html  (copy it out, or just read the tally)"
-echo
-echo "  Live advisory check (needs a FueliX key):"
-echo "    caia --config      # set the FueliX key"
-echo "    caia --url <ERP-or-advisory-URL> --inventory inventory.xlsx --no-update-check"
 echo
 echo "  Credentials you enter live only in this container and vanish on exit."
 echo "  Type  exit  to leave (the container is discarded)."

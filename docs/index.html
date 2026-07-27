@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cisco Advisory Impact Agent</title>
-<meta name="description" content="Know which of your Cisco firewalls are affected by a security advisory. Paste an ERP link, get an Excel impact report." />
+<title>Cisco Advisory Impact Analyzer</title>
+<meta name="description" content="Know which of your Cisco firewalls Cisco lists as vulnerable. One command against your inventory, one HTML impact report." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2322d3ee' d='M12 1 3 5v6c0 5 3.8 9.7 9 11 5.2-1.3 9-6 9-11V5l-9-4Z'/%3E%3Cpath fill='%23071018' d='m11 15-2.5-2.5 1.4-1.4L11 12.2l3.1-3.1 1.4 1.4L11 15Z'/%3E%3C/svg%3E" />
 <style>
   :root {
@@ -240,15 +240,13 @@
 
   <section class="hero">
     <span class="eyebrow"><span class="dot"></span> TELUS Digital · Security Tooling</span>
-    <h1>Cisco Advisory Impact Agent</h1>
-    <p class="tagline">Know which of your firewalls Cisco's advisories actually affect.</p>
+    <h1>Cisco Advisory Impact Analyzer</h1>
+    <p class="tagline">Fleet-wide firewall impact analysis, straight from Cisco.</p>
     <p class="lede">
-      Ask it either way round. Paste a Cisco <b>Event Response (ERP)</b> link and it pulls
-      every referenced advisory, reads its official product data, and uses AI to tell you
-      which ASA/FTD devices in <b>your</b> inventory are impacted — as a ready-to-share Excel
-      report. Or run <code>--api</code> with no link at all and it checks your
-      <b>whole inventory</b> against Cisco's published data, device by device, into an HTML
-      report that names the release fixing each finding.
+      Run one command in the folder holding your inventory. It checks your <b>whole fleet</b>
+      against Cisco's published advisory data — device by device, on each firewall's exact
+      hardware model and software release — and writes a self-contained HTML report that names
+      the release fixing each finding. Every verdict comes from Cisco; nothing is inferred.
     </p>
     <div class="cta">
       <a class="btn btn-primary" href="#prereqs">
@@ -264,18 +262,18 @@
     <div class="grid3">
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <h3>Discovers advisories</h3>
-        <p>Reads an ERP page and finds every Cisco security advisory it references — no manual list-building.</p>
+        <h3>Checks your whole fleet</h3>
+        <p>One command, no advisory link to hunt down. Every firewall in your inventory is checked, not just the ones someone thought to look at.</p>
       </div>
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.4 3.4 8.5 8 9 4.6-.5 8-4.6 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-        <h3>AI impact analysis</h3>
-        <p>Matches affected products and software releases against your inventory, flagging config-dependent cases as <em>Indeterminate</em>.</p>
+        <h3>Cisco's own answer</h3>
+        <p>Verdicts come from Cisco's PSIRT advisory API — the data behind Cisco's public Software Checker — so findings are reproducible and defensible.</p>
       </div>
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 14h6M9 17h6"/></svg>
-        <h3>Two report formats</h3>
-        <p>A timestamped spreadsheet per advisory, or — with <code>--api</code> — an HTML report covering your whole fleet, with clickable advisories and the release that fixes each one.</p>
+        <h3>Never guesses at safety</h3>
+        <p>A device Cisco can't confirm is <em>Needs review</em> with the reason — never reported as safe. The report says what to fix in your inventory.</p>
       </div>
     </div>
   </section>
@@ -286,10 +284,9 @@
       <ul class="check">
         <li><b>uv</b> — <span>Astral's Python tool installer; it manages Python for you. Not sure if you have it? <a href="#get-uv">Check &amp; install it below</a>.</span></li>
         <li><b>Git</b> — <span>uv uses it to fetch the tool from GitHub. Not sure if you have it? <a href="#get-uv">Check &amp; install it below</a>.</span></li>
-        <li><b>A FueliX API key</b> — <span>for advisory mode; each person uses their own (see “Get your key” below).</span></li>
-        <li><b>Cisco PSIRT API credentials</b> — <span>for inventory mode (<code>--api</code>): a client ID and secret from <a href="https://developer.cisco.com/psirt/">developer.cisco.com/psirt</a>, one per person. You only need the credentials for the mode you use.</span></li>
+        <li><b>Cisco PSIRT API credentials</b> — <span>a client ID and secret from <a href="https://developer.cisco.com/psirt/">developer.cisco.com/psirt</a>, one per person (see “Get your credentials” below).</span></li>
         <li><b>Your firewall inventory</b> — <span>an Excel <code>.xlsx</code> (sheet <code>FW_List</code>) in the folder you run from.</span></li>
-        <li><b>Internet access</b> — <span>to <code>sec.cloudapps.cisco.com</code> and <code>api.fuelix.ai</code>, plus <code>apix.cisco.com</code> and <code>id.cisco.com</code> for <code>--api</code>.</span></li>
+        <li><b>Internet access</b> — <span>to <code>apix.cisco.com</code> and <code>id.cisco.com</code>.</span></li>
       </ul>
 
       <p class="osnote" id="get-uv"><b>Get uv &amp; Git</b> — both are needed before you install the tool. First check whether each is already installed, and install only what's missing. Pick your operating system:</p>
@@ -387,28 +384,20 @@
         <li>
           <b>Configure your credentials</b> (stored once, per user; used from any folder):
           <pre>caia --config</pre>
-          One pass through everything, and every prompt is skippable — supply only the
-          credentials for the mode you use. The Cisco client secret is never displayed;
+          One pass, and every prompt is skippable. The client secret is never displayed;
           after you paste it the tool confirms how many characters it captured, then checks
           the credentials against Cisco before saving.
         </li>
         <li>
-          <b>Check your whole inventory</b> — no link needed. Cisco's own published data
-          decides, so there is no AI step:
+          <b>Run it</b> from the folder holding your inventory — no link needed, nothing else
+          to supply:
           <pre>cd /path/to/your/inventory-folder</pre>
-          <pre>caia --api</pre>
+          <pre>caia</pre>
           The report <code>impact_report_&lt;date&gt;.html</code> appears in an <code>output</code>
           folder. Every firewall gets one status — <b>Impacted</b> (with each advisory's
           severity, CVEs, a link to Cisco and the release that fixes it), <b>Not impacted</b>,
           or <b>Needs review</b>. A device that could not be checked is never reported as safe;
           the report says why instead.
-        </li>
-        <li>
-          <b>Or check a single advisory</b> from the same folder, pasting your Cisco ERP link
-          when prompted:
-          <pre>caia</pre>
-          The report <code>analysis_output_&lt;date&gt;.xlsx</code> appears in the same
-          <code>output</code> folder.
         </li>
         <li>
           <b>Stay up to date</b> — check your version and update via uv:
@@ -433,6 +422,14 @@
         saved credentials are untouched, so you don't need to re-run <code>--config</code>.
       </div>
       <div class="callout">
+        <b>Coming from version 3.x?</b> The advisory-driven mode — <code>caia --url</code>, which
+        used AI to read one advisory and produced an Excel file — <b>was removed in 4.0.0</b>,
+        along with <code>--api</code>, <code>--dry-run</code>, <code>--keep-temp</code> and
+        <code>--no-keep-temp</code>. What <code>--api</code> used to do is now what plain
+        <code>caia</code> does, and you no longer need a FueliX API key. Pass a removed option and
+        the tool tells you so, and what to run instead.
+      </div>
+      <div class="callout">
         <b>No uv?</b> You can install with just Python 3.9+ (a <code>venv</code> +
         <code>pip install .</code> from the source) — see
         <a href="https://github.com/xavient/caia-cli#install-without-uv-python-only">Install without uv</a>
@@ -443,20 +440,20 @@
   </section>
 
   <section class="block" id="key">
-    <h2><span class="num">03</span>Get your FueliX API key</h2>
+    <h2><span class="num">03</span>Get your Cisco credentials</h2>
     <div class="panel">
       <ol class="steps">
-        <li>Go to <a href="https://dev.fuelix.ai">dev.fuelix.ai</a> and log in.</li>
-        <li>Open your <b>Default</b> project → the <b>“…”</b> menu → <b>View</b>.</li>
-        <li>Under <b>API keys</b>, copy the key that’s already listed.</li>
-        <li>Paste it when you run <code>caia --config</code>.</li>
+        <li>Go to <a href="https://developer.cisco.com/psirt/">developer.cisco.com/psirt</a> and sign in with your Cisco account.</li>
+        <li>Register an application to get a <b>client ID</b> and <b>client secret</b> for the openVuln API.</li>
+        <li>Copy both values.</li>
+        <li>Paste them when you run <code>caia --config</code>.</li>
       </ol>
-      <p class="muted" style="margin:14px 0 0">Keep your key private — it’s stored locally in a per-user config file (owner-only) and is never shared or committed.</p>
+      <p class="muted" style="margin:14px 0 0">Each person uses their own credentials — don’t share them. They’re stored locally in a per-user config file (owner-only) and are never shared or committed.</p>
     </div>
   </section>
 
   <footer class="site">
-    <span>Cisco Advisory Impact Agent · TELUS Digital</span>
+    <span>Cisco Advisory Impact Analyzer · TELUS Digital</span>
     <span><a href="https://github.com/xavient/caia-cli">github.com/xavient/caia-cli</a></span>
   </footer>
 

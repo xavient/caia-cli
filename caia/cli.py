@@ -1,9 +1,9 @@
-"""Single command-line entry point for the Cisco Advisory Impact Agent.
+"""Single command-line entry point for the Cisco Advisory Impact Analyzer.
 
-Installed as the `caia` console script (see pyproject.toml). Dispatches
-`--help`/`--version`/`--update`/`--uninstall`/`--config` and, with no mode flag, the
-interactive/flag-driven analysis run. Ctrl+C anywhere exits 130 with no traceback
-(Constitution III, FR-012).
+Installed as the `caia` console script (see pyproject.toml). Refuses any withdrawn option
+first (see `refuse_removed_options`), then dispatches
+`--help`/`--version`/`--update`/`--uninstall`/`--config` and, with no other flag, the
+inventory-driven check. Ctrl+C anywhere exits 130 with no traceback (Constitution III).
 """
 
 from __future__ import annotations
@@ -13,6 +13,45 @@ import os
 import sys
 
 from caia import analyzer, config, ui, version
+
+
+# Options this tool used to accept, with what to do instead. Checked before the parser is
+# built, because argparse gives `--help` precedence over a merely-absent option: with `--api`
+# simply removed, `caia --api --help` would print help and exit 0, and
+# `caia --uninstall --dry-run` would really uninstall. A withdrawn option must outrank
+# everything else so a stale command line can never trigger an unintended action
+# (spec 007 FR-010, FR-011; research D1).
+_RUN_INSTEAD = "Just run: " + "caia"
+REMOVED_OPTIONS = {
+    "--api": ("Checking your whole inventory against Cisco's published advisory data is now "
+              "what caia does by default. " + _RUN_INSTEAD),
+    "--url": ("The advisory-driven analysis no longer exists; caia now checks your whole "
+              "inventory against Cisco's published advisory data. " + _RUN_INSTEAD),
+    "--keep-temp": "caia no longer downloads advisory files, so there is nothing to keep.",
+    "--no-keep-temp": "caia no longer downloads advisory files, so there is nothing to delete.",
+    "--dry-run": ("caia no longer offers a preview; every run contacts Cisco and needs your "
+                  "credentials."),
+}
+
+
+def refuse_removed_options(argv):
+    """Refuse a withdrawn option before anything else happens. Returns an exit code or None.
+
+    Matching is exact — including the `--url=VALUE` form — so an abbreviation or misspelling
+    such as `--dry` still reaches argparse and gets the ordinary unrecognised-argument error.
+    That keeps this message meaningful: it appears only for options that genuinely existed
+    (spec 007 FR-012; research D2). The exit status is argparse's own for an argument error,
+    since that is what this is (FR-010; research D3).
+    """
+    for arg in argv:
+        name = arg.split("=", 1)[0] if arg.startswith("--") and "=" in arg else arg
+        guidance = REMOVED_OPTIONS.get(name)
+        if guidance is None:
+            continue
+        ui.fail(f"{name} has been removed.")
+        ui.plain(ui.dim(guidance))
+        return 2
+    return None
 
 
 class _Parser(argparse.ArgumentParser):
@@ -49,8 +88,8 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     ap = _Parser(
         prog="caia",
-        description="AI-driven analysis of which firewalls in your inventory are impacted "
-                    "by a Cisco security advisory.",
+        description="Checks every firewall in your inventory against Cisco's published "
+                    "advisory data, and writes an HTML impact report.",
     )
     # Mode flags (handled in precedence order; not combined).
     ap.add_argument("--version", action="store_true",
@@ -60,24 +99,15 @@ def build_parser():
     ap.add_argument("--uninstall", action="store_true",
                     help="Remove caia via uv (your saved config is kept)")
     ap.add_argument("--config", dest="do_config", action="store_true",
-                    help="Set your FueliX API key and model (stored per-user)")
+                    help="Set your Cisco PSIRT API credentials (stored per-user)")
     ap.add_argument("--yes", "-y", dest="yes", action="store_true",
-                    help="Skip confirmation prompts (for scripted/unattended use)")
-    # Analysis flags (a supplied flag skips its interactive prompt — FR-025).
-    ap.add_argument("--api", action="store_true",
-                    help="Check your whole inventory against Cisco's published advisory "
-                         "data (no URL needed); writes an HTML report")
-    ap.add_argument("--url", help="ERP page URL or single advisory URL (else prompted)")
+                    help="Skip the uninstall confirmation (for scripted/unattended use)")
+    # Analysis flags (a supplied flag skips its interactive prompt).
     ap.add_argument("--inventory",
                     help="Path to an inventory .xlsx (else discovered in the current folder)")
     ap.add_argument("--sheet", default="FW_List", help="Inventory sheet name")
     ap.add_argument("--output-dir", dest="output_dir", default=None,
                     help="Where to write the report (default: ./output in the current folder)")
-    ap.add_argument("--dry-run", action="store_true", help="Skip the AI call (pipeline test)")
-    ap.add_argument("--keep-temp", dest="keep_temp", action="store_true", default=True,
-                    help="Keep downloaded CSAF temp files (default)")
-    ap.add_argument("--no-keep-temp", dest="keep_temp", action="store_false",
-                    help="Delete downloaded CSAF temp files after the run")
     ap.add_argument("--no-update-check", dest="no_update_check", action="store_true",
                     help="Skip the start-of-run check for a newer version")
     return ap
@@ -148,7 +178,7 @@ def _report_preserved_config():
     """Tell the user where their saved settings remain (never deleted; contents never read)."""
     path = config.config_path()
     if path.exists():
-        ui.plain("Your saved settings (API key and model) were left untouched at:")
+        ui.plain("Your saved Cisco credentials were left untouched at:")
         ui.plain("    " + ui.bold(str(path)))
         ui.plain(ui.dim("Delete that file yourself if you want it gone."))
     else:
@@ -207,13 +237,15 @@ def cmd_uninstall(args):
 def _start_of_run_update_nudge(args):
     """Best-effort, non-blocking update offer at the start of an interactive run (FR-013).
 
-    Skipped when --no-update-check / CAIA_NO_UPDATE_CHECK is set, when not attached to a TTY, or
-    in a flag-driven run (a URL was supplied). Answering yes updates and exits (the running
-    process is the old code); answering no continues on the current version.
+    Skipped when --no-update-check / CAIA_NO_UPDATE_CHECK is set, or when not attached to a
+    TTY. Which analysis options were supplied is irrelevant: the TTY check already excludes
+    unattended runs, and an interactive user is exactly who should hear about an update
+    (spec 007 FR-015). Answering yes updates and exits (the running process is the old
+    code); answering no continues on the current version.
     """
     if args.no_update_check or os.environ.get("CAIA_NO_UPDATE_CHECK"):
         return
-    if args.url or not sys.stdin.isatty():
+    if not sys.stdin.isatty():
         return
     newer = version.passive_check(timeout=2)
     if not newer:
@@ -234,22 +266,8 @@ def _start_of_run_update_nudge(args):
 
 
 def cmd_run(args):
-    """Dispatch to the inventory-driven check or the advisory-driven analysis.
-
-    The two are mutually exclusive: they answer different questions and produce different
-    reports, so combining them is a mistake worth naming rather than silently resolving
-    (FR-003).
-    """
-    if args.api and args.url:
-        ui.fail("--api and --url cannot be combined.")
-        ui.plain(ui.dim(
-            "--api checks your whole inventory against Cisco's published advisory data.\n"
-            "--url analyzes one advisory or ERP page against your inventory.\n"
-            "Run one or the other."))
-        return 2
+    """Run the inventory-driven check — the tool's only analysis behaviour."""
     _start_of_run_update_nudge(args)
-    if args.api:
-        return analyzer.run_api(args)
     return analyzer.run(args)
 
 
@@ -260,6 +278,9 @@ def main(argv=None):
     """Console-script entry point. Returns a process exit code."""
     try:
         ui.banner()  # splash shown once per invocation (interactive TTY only; see CAIA_NO_BANNER)
+        removed = refuse_removed_options(sys.argv[1:] if argv is None else argv)
+        if removed is not None:
+            return removed
         return _dispatch(argv)
     except KeyboardInterrupt:
         print()

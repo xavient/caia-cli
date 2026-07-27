@@ -1,30 +1,60 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 2.2.0 → 2.2.1
-Rationale: The GitHub repository was renamed `xavient/cisco-advisory-impact-agent` →
-           `xavient/caia-cli` and the distribution renamed `cisco-advisory-impact-agent` →
-           `caia-cli`, aligning both with the `caia` command the tool has always installed. The
-           only change here is the example install command in the Distribution constraint, which
-           must stay accurate per the Documentation gate. No principle, rule, or gate changes in
-           substance, so the bump is PATCH. The product name ("Cisco Advisory Impact Agent") is
-           unchanged — `caia-cli` names the artifact, not the product. This constitution's own
-           version is independent of the product version.
+Version change: 2.2.1 → 3.0.0
+Rationale: Enacted as a prerequisite of BRD-004 (decommission the FueliX AI analyzer). The
+           advisory-driven, AI-assisted analysis is removed from the product, leaving the
+           inventory-driven Cisco PSIRT API check as the tool's only behaviour. This amendment
+           removes every rule written around an AI provider: Principle I no longer admits an AI
+           endpoint as permitted network access, Principle IV drops the AI-normalization clause
+           and collapses to a single undecided label, Principle V replaces the AI-endpoint data
+           minimization rule with a stricter one bounded to Cisco, the "AI provider" constraint is
+           deleted outright, and the dry-run quality gate is deleted because the capability it
+           depended on is removed. Removing principles and a governance gate is a backward-
+           incompatible redefinition, so the bump is MAJOR. The product is also renamed "Cisco
+           Advisory Impact Agent" → "Cisco Advisory Impact Analyzer" so the name no longer implies
+           agentic AI; the `caia` command, the `caia-cli` distribution, and the repository name are
+           unchanged. This constitution's own version is independent of the product version, which
+           moves to 4.0.0 under BRD-004.
 
-Modified principles: (none)
+Modified principles:
+  - I. Standard-Library-First & Minimal Dependencies (drops FueliX from permitted network access;
+    restates openpyxl's purpose as reading the inventory, not writing Excel reports)
+  - III. CLI-First, Scriptable Interface (illustrative flag list cites only surviving options)
+  - IV. Conservative & Traceable Analysis (drops the AI-normalization requirement; single
+    `Needs review` label replaces the per-mode label choice; traceability narrowed to the PSIRT
+    advisory API and its catalogues)
+  - V. Secrets Hygiene & Data Locality (the AI-endpoint minimization rule is replaced by a
+    stricter, Cisco-bounded rule: only the derived family, platform and release may leave the
+    machine)
 Added sections: (none)
 Modified sections:
-  - Technology & Data Constraints (Distribution bullet: install command reflects the new
-    distribution name)
-Removed sections: (none)
+  - Technology & Data Constraints (Source of truth: ERP pages and CSAF JSON removed; Inputs/
+    outputs: the Excel report removed, one HTML report remains; Networking: `sec.cloudapps.cisco.com`
+    and `api.fuelix.ai` removed as contacted destinations)
+  - Development Workflow & Quality Gates (Tests: CSAF/ERP parsing replaced by the surviving
+    analysis logic, and the unit suite is named as the credential-free verification path that the
+    removed dry run previously provided)
+  - Governance (product name)
+Removed sections:
+  - Technology & Data Constraints → "AI provider" bullet (FueliX Chat Completions endpoint)
+  - Development Workflow & Quality Gates → "Dry-run" gate (the capability is removed by BRD-004;
+    deleted rather than reworded)
 
 Templates requiring updates:
   - .specify/templates/plan-template.md ✅ aligned (Constitution Check resolves gates dynamically)
   - .specify/templates/spec-template.md ✅ aligned (no constitution references)
   - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
+  - .specify/templates/checklist-template.md ✅ aligned (no constitution references)
+  - .claude/skills/speckit-*/SKILL.md ✅ aligned (no AI-provider or dry-run references)
 
-Follow-up TODOs: (none)
+Follow-up TODOs:
+  - README.md and docs/index.html still describe the retired AI mode and the product's former
+    name. They are corrected by the BRD-004 implementation, not by this amendment; the
+    Documentation gate below is what will hold that PR to it.
 
+Previous version 2.2.1 (2026-07-25): the GitHub repository and the distribution were renamed to
+`caia-cli`; only the example install command changed. PATCH.
 Previous version 2.2.0 (2026-07-25): enacted as a prerequisite of spec 006 (inventory-driven
 vulnerability check via the Cisco PSIRT API). Principle IV made the undecided label mode-appropriate
 but mandatory and required positive confirmation for "not affected"; Technology & Data Constraints
@@ -47,17 +77,17 @@ Previous version 1.0.0 (2026-07-14): initial ratification — Core Principles I�
 Technology & Data Constraints, Development Workflow & Quality Gates, Governance.
 -->
 
-# Cisco Advisory Impact Agent Constitution
+# Cisco Advisory Impact Analyzer Constitution
 
 ## Core Principles
 
 ### I. Standard-Library-First & Minimal Dependencies
-All network access (HTTP to Cisco and to FueliX) and core logic MUST use the Python
-standard library. A third-party package MAY be added ONLY when the standard library
-cannot reasonably provide the capability, and each such dependency MUST be justified in
-the pull request that introduces it. The runtime dependency set is deliberately small
-(currently `openpyxl` for Excel and `python-dotenv` for `.env` loading); growing it is a
-reviewed decision, not a default.
+All network access (HTTP to Cisco) and core logic MUST use the Python standard library. A
+third-party package MAY be added ONLY when the standard library cannot reasonably provide the
+capability, and each such dependency MUST be justified in the pull request that introduces it.
+The runtime dependency set is deliberately small (currently `openpyxl` to read the user's
+inventory spreadsheet and `python-dotenv` for `.env` loading); growing it is a reviewed
+decision, not a default, and a dependency that outlives its purpose MUST be removed.
 
 Rationale: A small, standard-library-based footprint keeps the tool portable, trivially
 installable behind corporate proxies, and low in supply-chain attack surface — essential
@@ -80,51 +110,53 @@ gives every platform the same install/run/update experience with no manual envir
 
 ### III. CLI-First, Scriptable Interface
 Every capability MUST be reachable through the command line. The tool MUST support both
-an interactive mode and a fully flag-driven mode (e.g. `--url`, `--inventory`,
-`--output-dir`, `--dry-run`) so it can be automated and tested without human input.
-Human-readable output goes to the user via the `ui` module; errors MUST be actionable
-(state what failed and how to fix it). Exit codes MUST be meaningful (non-zero on
-failure; `130` on interrupt).
+an interactive mode and a fully flag-driven mode (e.g. `--inventory`, `--sheet`,
+`--output-dir`) so it can be automated without human input. Human-readable output goes to the
+user via the `ui` module; errors MUST be actionable (state what failed and how to fix it).
+Exit codes MUST be meaningful (non-zero on failure; `130` on interrupt). An option that is
+withdrawn MUST be refused with a message naming it as removed and stating what to run instead,
+rather than falling through to a generic argument error.
 
 Rationale: Scriptability enables automation and repeatable tests; clear text I/O keeps
-the tool debuggable and honest about what it did.
+the tool debuggable and honest about what it did. A withdrawn option is a promise the tool
+once made, so breaking it deserves an explanation rather than a shrug.
 
 ### IV. Conservative & Traceable Analysis (NON-NEGOTIABLE)
 Impact determinations MUST NOT overstate risk. When the available data is insufficient
-to decide — for example when impact depends on runtime configuration the inventory does
-not track, or when the authoritative source does not recognize a device's software
-release or hardware platform — the result MUST be labelled as undecided, never guessed.
-The label MUST be unambiguous within the report it appears in; `Indeterminate` in the
-advisory-driven analysis and `Needs review` in the inventory-driven check are both
-conforming. A determination that a device is *not* affected MUST rest on positive
-confirmation from official Cisco source data, never on the mere absence of a result; an
-undecided device MUST NOT be presented as unaffected. Every determination MUST be
-traceable to official Cisco source data (an ERP page, an advisory's CSAF JSON, or Cisco's
-PSIRT advisory API); the tool MUST NOT invent advisory facts. Where a mode uses AI to
-reach a determination, that output MUST be normalized and validated before it reaches the
-report.
+to decide — for example when Cisco does not recognize a device's software release, does not
+list that release for the device's hardware platform, or cannot be reached — the result MUST be
+labelled `Needs review`, never guessed. A determination that a device is *not* affected MUST
+rest on positive confirmation from official Cisco source data, never on the mere absence of a
+result; a device labelled `Needs review` MUST NOT be presented as unaffected, and every such
+device MUST carry a human-readable reason. Every determination MUST be traceable to official
+Cisco source data — the PSIRT advisory API and the platform and release catalogues it publishes;
+the tool MUST NOT invent advisory facts, infer a verdict Cisco has not given, or derive one from
+any source other than Cisco's published data.
 
 Rationale: People act on these reports to protect firewalls. A false "Not Affected" is
 dangerous and a fabricated "Affected" erodes trust; conservative, source-anchored
-results are the only acceptable posture. Each mode may choose the clearest label for its
-own report, but the substance is fixed: an undecidable device is never presented as safe,
-and safety is asserted only when the source data affirms it. The positive-confirmation
-rule exists because an authoritative source can return "nothing found" both for a device
-that is genuinely clean and for one it cannot recognize at all — treating those alike
-would silently convert a data-quality problem into a clean bill of health.
+results are the only acceptable posture. The positive-confirmation rule exists because an
+authoritative source can return "nothing found" both for a device that is genuinely clean and
+for one it cannot recognize at all — treating those alike would silently convert a data-quality
+problem into a clean bill of health. Requiring the verdict to come from Cisco rather than from
+inference is what makes each finding reproducible and defensible to the person who has to act
+on it.
 
 ### V. Secrets Hygiene & Data Locality
 API keys and other secrets MUST live only in the per-user configuration file (or in
 environment variables) and MUST NEVER be committed, logged, or printed. The per-user
 configuration file MUST be stored outside any working folder and, where the OS supports
 it, restricted to owner-only permissions. The tool MUST refuse to run when a required
-secret is missing rather than proceeding insecurely. Inventory data MUST stay local; only
-the minimum advisory and inventory context required for a determination may be sent to the
-FueliX AI endpoint. `.gitignore` MUST continue to exclude secrets, inventory, and
-generated reports.
+secret is missing rather than proceeding insecurely, and MUST make no external request in that
+case. Inventory data MUST stay local: the only inventory-derived facts that may leave the
+machine are the product family, hardware platform, and software release being checked — never a
+firewall name, a priority, or any other identifying detail. `.gitignore` MUST continue to
+exclude secrets, inventory, and generated reports.
 
 Rationale: The inventory describes an organization's security posture and the API key is
-a personal credential; leaking either is a direct harm.
+a personal credential; leaking either is a direct harm. Bounding the disclosure to three derived
+values means an observer of the tool's traffic learns what software is being asked about, but
+nothing about who runs it or where.
 
 ## Technology & Data Constraints
 
@@ -135,28 +167,20 @@ a personal credential; leaking either is a direct harm.
   source checkout (into a virtual environment) is a supported fallback where `uv` is unavailable;
   `--update` is uv-specific and does not apply on that path. The product version is single-sourced
   from the committed `VERSION` file into the package metadata at build time.
-- Source of truth: Cisco Event Response (ERP) pages and official advisory CSAF JSON
-  fetched from `sec.cloudapps.cisco.com`, and Cisco's PSIRT openVuln advisory API — the
-  same published data that backs Cisco's public Software Checker — for release- and
-  platform-scoped advisory lookups and for the platform/release catalogues those lookups
-  are validated against. Catalogues MUST be retrieved from Cisco rather than hardcoded, so
-  newly published releases and platforms are picked up without a tool release. No scraped
-  or cached-as-authoritative alternatives.
-- AI provider: FueliX (OpenAI-compatible Chat Completions endpoint) accessed over the
-  standard library, using the current default model configured in `fuelix.py`.
+- Source of truth: Cisco's PSIRT openVuln advisory API — the same published data that backs
+  Cisco's public Software Checker — for release- and platform-scoped advisory lookups and for the
+  platform/release catalogues those lookups are validated against. Catalogues MUST be retrieved
+  from Cisco rather than hardcoded, so newly published releases and platforms are picked up
+  without a tool release. No scraped or cached-as-authoritative alternatives.
 - Inputs/outputs: the inventory is a user-provided `.xlsx` (sheet `FW_List`) located in the
-  current working folder; reports are written into an `output/` folder inside that same
-  working folder as timestamped files — `analysis_output_*.xlsx` for the advisory-driven
-  analysis and `impact_report_*.html` for the inventory-driven check. An HTML report MUST be
-  a single self-contained file that renders with no network access, so it survives being
-  emailed or archived. Reports MUST never be overwritten. Header matching MUST stay tolerant
-  of minor naming variation.
-- Networking: the analyzer itself contacts only `sec.cloudapps.cisco.com` (Cisco
-  ERP/CSAF), `api.fuelix.ai` (AI), `apix.cisco.com` (Cisco PSIRT advisory data and
+  current working folder; the report is written into an `output/` folder inside that same
+  working folder as a timestamped `impact_report_*.html` file. The report MUST be a single
+  self-contained file that renders with no network access, so it survives being emailed or
+  archived. Reports MUST never be overwritten. Header matching MUST stay tolerant of minor
+  naming variation. Advisory content received from Cisco MUST be treated as untrusted text that
+  cannot alter the report's structure, styling, or behaviour.
+- Networking: the analyzer itself contacts only `apix.cisco.com` (Cisco PSIRT advisory data and
   platform/release catalogues) and `id.cisco.com` (short-lived access token for that API).
-  To the Cisco advisory API the tool MUST send only the derived product family, hardware
-  platform and software release being checked — never a firewall name or any other inventory
-  identifier — keeping that disclosure strictly smaller than what the AI endpoint receives.
   Version and update checks additionally contact
   GitHub — `api.github.com` and `github.com` — solely to discover the latest published
   release; they send no inventory or secrets and MUST be best-effort and time-bounded so
@@ -181,12 +205,13 @@ constitutional compliance is enforced.
 
 ## Development Workflow & Quality Gates
 
-- Tests: extraction and parsing logic (CSAF product sections, affected releases,
-  inventory matching) MUST have tests, and the existing test suite MUST pass before a
-  change is merged. Changes to CSAF/ERP parsing or inventory matching MUST add or update
-  tests covering the new behavior.
-- Dry-run: user-facing changes that affect analysis flow SHOULD be exercisable via
-  `--dry-run` (no AI call, no network write) to keep verification cheap.
+- Tests: the logic behind every verdict — inventory loading and column matching, release
+  normalization, platform and release catalogue handling, verdict assignment, and report
+  generation — MUST have tests, and the existing test suite MUST pass before a change is merged.
+  Changes to any of that logic MUST add or update tests covering the new behavior. Because the
+  tool offers no offline preview and every run contacts Cisco, the test suite is the primary
+  means of verifying an analysis-flow change without credentials: such changes MUST be covered
+  by tests that run with no credentials and no network access.
 - Review: pull requests MUST confirm compliance with the Core Principles, especially
   Principle IV (conservative, traceable analysis) and Principle V (secrets/data
   handling). Any new runtime dependency MUST be explicitly justified (Principle I).
@@ -195,7 +220,7 @@ constitutional compliance is enforced.
   those flows change. Their instructions MUST remain consistent with each other and with
   the code — including the working-folder inventory and `output/` conventions and where
   files are read and written. A change to the instructions in one MUST be mirrored in the
-  other within the same pull request.
+  other within the same pull request. Neither may describe a capability the tool does not have.
 - Versioning & releases: the committed `VERSION` file is the single source of truth for the
   product version and MUST follow semantic versioning. A release is cut by pushing a git tag
   equal to the current `VERSION` and publishing a matching GitHub Release; the Release workflow
@@ -208,7 +233,7 @@ constitutional compliance is enforced.
 
 ## Governance
 
-This constitution supersedes ad-hoc practice for the Cisco Advisory Impact Agent. All
+This constitution supersedes ad-hoc practice for the Cisco Advisory Impact Analyzer. All
 changes MUST comply with the Core Principles; when a change cannot, the reviewer MUST
 require either a compliant alternative or an explicit, documented justification recorded
 in the pull request.
@@ -223,4 +248,4 @@ Compliance is verified at review time. Dependent Spec Kit artifacts (plan, spec,
 tasks templates and their generated documents) MUST remain consistent with the principles
 above; the Constitution Check in the planning workflow enforces this on each feature.
 
-**Version**: 2.2.1 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-25
+**Version**: 3.0.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-26

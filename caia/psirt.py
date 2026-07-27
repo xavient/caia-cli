@@ -1,7 +1,7 @@
 """Cisco PSIRT openVuln API access for the inventory-driven check (`--api`).
 
-The only module that talks to Cisco's advisory API — the counterpart of `cisco.py`
-(ERP/CSAF) and `fuelix.py` (AI). Standard library only.
+The only module that talks to Cisco's advisory API, and the source of every verdict.
+Standard library only.
 
 Two behaviours here are load-bearing and were established against the live API rather
 than from its documentation (see contracts/psirt-access.md):

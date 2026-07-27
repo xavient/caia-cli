@@ -1,4 +1,4 @@
-"""Cisco Advisory Impact Agent — AI-driven Cisco firewall advisory impact analysis.
+"""Cisco Advisory Impact Analyzer — fleet-wide firewall impact analysis, straight from Cisco.
 
 Distributed as a uv tool; the on-PATH command is `caia`
 (entry point: :func:`caia.cli.main`).

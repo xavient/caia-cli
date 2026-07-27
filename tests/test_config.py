@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from caia import config, fuelix  # noqa: E402
+from caia import config  # noqa: E402
 
 
 class ConfigBaseDirTests(unittest.TestCase):
@@ -52,7 +52,7 @@ class ResolvePrecedenceTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.path = Path(self._tmp.name) / "config"
-        self.path.write_text("FUELIX_MODEL=file-model\nFUELIX_API_KEY=file-key\n",
+        self.path.write_text("CISCO_CLIENT_ID=file-id\nCISCO_CLIENT_SECRET=file-secret\n",
                              encoding="utf-8")
 
     def tearDown(self):
@@ -60,23 +60,75 @@ class ResolvePrecedenceTests(unittest.TestCase):
 
     def test_env_wins(self):
         with mock.patch.object(config, "config_path", return_value=self.path), \
-             mock.patch.dict(os.environ, {"FUELIX_MODEL": "env-model"}, clear=True):
-            self.assertEqual(config.resolve(config.MODEL), "env-model")
+             mock.patch.dict(os.environ, {"CISCO_CLIENT_ID": "env-id"}, clear=True):
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_ID), "env-id")
 
     def test_file_used_when_env_absent(self):
         with mock.patch.object(config, "config_path", return_value=self.path), \
              mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(config.resolve(config.MODEL), "file-model")
-            self.assertEqual(config.resolve(config.API_KEY), "file-key")
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_ID), "file-id")
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_SECRET), "file-secret")
 
-    def test_default_when_absent_everywhere(self):
+    def test_absent_everywhere_resolves_to_empty(self):
+        """Nothing the product manages has a built-in default (spec 007)."""
         empty = Path(self._tmp.name) / "empty"
         empty.write_text("", encoding="utf-8")
         with mock.patch.object(config, "config_path", return_value=empty), \
              mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(config.resolve(config.MODEL), fuelix.DEFAULT_MODEL)
-            self.assertEqual(config.resolve(config.BASE_URL), fuelix.DEFAULT_BASE_URL)
-            self.assertEqual(config.resolve(config.API_KEY), "")
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_ID), "")
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_SECRET), "")
+            self.assertEqual(config.DEFAULTS, {})
+
+
+class ObsoleteSettingsTests(unittest.TestCase):
+    """Settings an earlier version managed are inert, and vanish on the next save.
+
+    spec 007 FR-018/FR-019: no error, no warning, no effect — and no lingering lines once
+    the user saves again.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.cfg_dir = Path(self._tmp.name) / config.APP_DIR_NAME
+        self.cfg_dir.mkdir(parents=True)
+        self.path = self.cfg_dir / "config"
+        self.path.write_text(
+            "# Cisco Advisory Impact Agent configuration.\n"
+            "FUELIX_API_KEY=leftover-key\n"
+            "FUELIX_MODEL=leftover-model\n"
+            "FUELIX_BASE_URL=https://leftover.example\n"
+            "CISCO_CLIENT_ID=keep-id\n"
+            "CISCO_CLIENT_SECRET=keep-secret\n",
+            encoding="utf-8")
+
+    def test_obsolete_keys_are_not_managed(self):
+        for key in ("FUELIX_API_KEY", "FUELIX_MODEL", "FUELIX_BASE_URL"):
+            self.assertNotIn(key, config.KEYS)
+
+    def test_reading_a_file_with_obsolete_keys_raises_nothing(self):
+        with mock.patch.object(config, "config_path", return_value=self.path), \
+             mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_ID), "keep-id")
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_SECRET), "keep-secret")
+
+    def test_obsolete_environment_values_have_no_effect(self):
+        with mock.patch.object(config, "config_path", return_value=self.path), \
+             mock.patch.dict(os.environ, {"FUELIX_API_KEY": "from-env"}, clear=True):
+            self.assertEqual(config.resolve(config.CISCO_CLIENT_ID), "keep-id")
+
+    def test_saving_drops_the_obsolete_lines(self):
+        with mock.patch.object(config, "config_dir", return_value=self.cfg_dir), \
+             mock.patch.object(config, "config_path", return_value=self.path):
+            config.save({config.CISCO_CLIENT_ID: "keep-id",
+                         config.CISCO_CLIENT_SECRET: "keep-secret"})
+        text = self.path.read_text(encoding="utf-8")
+        self.assertNotIn("FUELIX", text)
+        self.assertIn("CISCO_CLIENT_ID=keep-id", text)
+        self.assertIn("CISCO_CLIENT_SECRET=keep-secret", text)
+        self.assertIn("Cisco Advisory Impact Analyzer", text)
+        if os.name != "nt":
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
 
 class SaveTests(unittest.TestCase):
@@ -86,14 +138,13 @@ class SaveTests(unittest.TestCase):
             with mock.patch.object(config, "config_dir", return_value=cfg_dir), \
                  mock.patch.object(config, "config_path", return_value=cfg_dir / "config"):
                 path = config.save({
-                    config.API_KEY: "secret",
-                    config.MODEL: "claude-sonnet-5",
-                    config.BASE_URL: fuelix.DEFAULT_BASE_URL,
+                    config.CISCO_CLIENT_ID: "an-id",
+                    config.CISCO_CLIENT_SECRET: "a-secret",
                 })
                 self.assertTrue(path.exists())
                 loaded = config.load_file()
-                self.assertEqual(loaded[config.API_KEY], "secret")
-                self.assertEqual(loaded[config.MODEL], "claude-sonnet-5")
+                self.assertEqual(loaded[config.CISCO_CLIENT_ID], "an-id")
+                self.assertEqual(loaded[config.CISCO_CLIENT_SECRET], "a-secret")
                 if os.name != "nt":
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
@@ -204,7 +255,6 @@ class RunConfigTests(unittest.TestCase):
                                return_value=dict(existing or {})), \
              mock.patch.object(config.ui, "ask", side_effect=fake_ask), \
              mock.patch.object(config.ui, "ask_secret", side_effect=fake_ask_secret), \
-             mock.patch.object(config.ui, "select", side_effect=lambda *a, **k: "m-1"), \
              mock.patch.object(config.ui, "confirm", return_value=confirm), \
              mock.patch.object(psirt, "fetch_token",
                                side_effect=fake_fetch_token) as m_token, \
@@ -219,7 +269,7 @@ class RunConfigTests(unittest.TestCase):
 
     # --- prompts ---------------------------------------------------------- #
     def test_prompts_for_both_cisco_values(self):
-        with self._session(visible=["the-id"], secrets=["fuelix-key", "the-secret"]) \
+        with self._session(visible=["the-id"], secrets=["the-secret"]) \
                 as (code, _out, _t):
             self.assertEqual(code, 0)
         self.assertTrue(any("Cisco client ID" in p for p in self.prompted["visible"]),
@@ -230,7 +280,7 @@ class RunConfigTests(unittest.TestCase):
     def test_client_id_uses_the_visible_prompt_and_the_secret_does_not(self):
         """FR-037: the identifier is not a secret, so showing it lets a paste be verified."""
         with self._session(visible=["visible-client-id"],
-                           secrets=["fuelix-key", "hidden-secret-value"]) as (_c, out, _t):
+                           secrets=["hidden-secret-value"]) as (_c, out, _t):
             pass
         # The ID went through the echoing prompt; the secret through the hidden one.
         self.assertTrue(any("Cisco client ID" in p for p in self.prompted["visible"]))
@@ -250,41 +300,31 @@ class RunConfigTests(unittest.TestCase):
 
     def test_secret_entry_confirms_the_captured_length(self):
         secret = "0123456789"
-        with self._session(visible=["id"], secrets=["k", secret]) as (_c, out, _t):
+        with self._session(visible=["id"], secrets=[secret]) as (_c, out, _t):
             self.assertIn("10 characters", out)
             self.assertNotIn(secret, out)
 
     def test_empty_input_keeps_an_existing_value(self):
-        existing = {config.API_KEY: "old-key",
-                    config.CISCO_CLIENT_ID: "old-id",
+        existing = {config.CISCO_CLIENT_ID: "old-id",
                     config.CISCO_CLIENT_SECRET: "old-secret"}
         with self._session(visible=[], secrets=[], existing=existing) as (code, out, _t):
             self.assertEqual(code, 0)
             self.assertIn("left unchanged", out)
         saved = _read_cfg(self.cfg_path)
-        self.assertEqual(saved[config.API_KEY], "old-key")
         self.assertEqual(saved[config.CISCO_CLIENT_ID], "old-id")
         self.assertEqual(saved[config.CISCO_CLIENT_SECRET], "old-secret")
 
-    def test_empty_fuelix_key_is_accepted(self):
-        """FR-035/FR-036: an --api-only user must not be forced to invent an AI key."""
-        with self._session(visible=["the-id"], secrets=["", "the-secret"]) \
-                as (code, out, _t):
+    def test_skipping_every_prompt_still_completes(self):
+        """Prompts stay skippable; the run itself is what refuses (spec 007 FR-007)."""
+        with self._session(visible=[], secrets=[]) as (code, _out, m_token):
             self.assertEqual(code, 0)
+            m_token.assert_not_called()          # no request when nothing was entered
         saved = _read_cfg(self.cfg_path)
-        self.assertNotIn(config.API_KEY, saved)
-        self.assertEqual(saved[config.CISCO_CLIENT_SECRET], "the-secret")
-
-    def test_skipping_cisco_entirely_still_completes(self):
-        with self._session(visible=[], secrets=["fuelix-key"]) as (code, _out, m_token):
-            self.assertEqual(code, 0)
-            m_token.assert_not_called()          # FR-044: no request when skipped
-        saved = _read_cfg(self.cfg_path)
-        self.assertEqual(saved[config.API_KEY], "fuelix-key")
+        self.assertNotIn(config.CISCO_CLIENT_ID, saved)
 
     # --- verification ----------------------------------------------------- #
     def test_valid_credentials_are_reported_as_valid(self):
-        with self._session(visible=["id"], secrets=["k", "s"]) as (code, out, m_token):
+        with self._session(visible=["id"], secrets=["s"]) as (code, out, m_token):
             self.assertEqual(code, 0)
             m_token.assert_called_once()
             self.assertIn("accepted", out.lower())
@@ -293,7 +333,7 @@ class RunConfigTests(unittest.TestCase):
         from caia import psirt
         err = psirt.PsirtAuthError("Cisco rejected the credentials (HTTP 401): "
                                    "invalid_client")
-        with self._session(visible=["bad-id"], secrets=["k", "bad-secret"],
+        with self._session(visible=["bad-id"], secrets=["bad-secret"],
                            token=err) as (code, out, _t):
             self.assertNotEqual(code, 0)
             self.assertIn("rejected", out.lower())
@@ -307,7 +347,7 @@ class RunConfigTests(unittest.TestCase):
         from caia import psirt
         existing = {config.CISCO_CLIENT_ID: "good-old-id",
                     config.CISCO_CLIENT_SECRET: "good-old-secret"}
-        with self._session(visible=["new-bad-id"], secrets=["k", "new-bad-secret"],
+        with self._session(visible=["new-bad-id"], secrets=["new-bad-secret"],
                            existing=existing,
                            token=psirt.PsirtAuthError("rejected")) as (code, _out, _t):
             self.assertNotEqual(code, 0)
@@ -321,7 +361,7 @@ class RunConfigTests(unittest.TestCase):
         err = psirt.PsirtUnreachableError("Cisco could not be reached (URLError). "
                                          "This is a connectivity problem, not a "
                                          "credential problem.")
-        with self._session(visible=["id"], secrets=["k", "s"], token=err,
+        with self._session(visible=["id"], secrets=["s"], token=err,
                            confirm=True) as (code, out, _t):
             self.assertEqual(code, 0)
             self.assertIn("could not", out.lower())
@@ -331,7 +371,7 @@ class RunConfigTests(unittest.TestCase):
 
     def test_unreachable_declined_does_not_save(self):
         from caia import psirt
-        with self._session(visible=["id"], secrets=["k", "s"],
+        with self._session(visible=["id"], secrets=["s"],
                            token=psirt.PsirtUnreachableError("offline"),
                            confirm=False) as (code, _out, _t):
             self.assertNotEqual(code, 0)
@@ -340,7 +380,7 @@ class RunConfigTests(unittest.TestCase):
 
     def test_unreachable_in_a_non_interactive_session_saves_without_prompting(self):
         from caia import psirt
-        with self._session(visible=["id"], secrets=["k", "s"],
+        with self._session(visible=["id"], secrets=["s"],
                            token=psirt.PsirtUnreachableError("offline"),
                            isatty=False) as (code, _out, _t):
             self.assertEqual(code, 0)
@@ -355,12 +395,12 @@ class RunConfigTests(unittest.TestCase):
                     psirt.PsirtUnreachableError("offline")]
         for token in outcomes:
             with self.subTest(token=type(token).__name__):
-                with self._session(visible=["the-client-id"], secrets=["k", secret],
+                with self._session(visible=["the-client-id"], secrets=[secret],
                                    token=token) as (_code, out, _t):
                     self.assertNotIn(secret, out)
 
     def test_saved_file_keeps_owner_only_permissions(self):
-        with self._session(visible=["id"], secrets=["k", "s"]):
+        with self._session(visible=["id"], secrets=["s"]):
             pass
         if os.name != "nt":
             self.assertEqual(self.cfg_path.stat().st_mode & 0o777, 0o600)
