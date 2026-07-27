@@ -154,6 +154,31 @@ class AnalyzeTests(unittest.TestCase):
             assessment.analyze(INVENTORY, FakeClient())
         self.assertEqual(buf.getvalue(), "")
 
+    def test_the_process_is_never_exited(self):
+        """The terminal flow calls `die()` on these paths; the shared surface must not.
+
+        Asserted explicitly rather than left to a test erroring out, because a
+        `SystemExit` reintroduced here would take a consumer's whole process down
+        (Constitution VI).
+        """
+        cases = (
+            ("catalogue auth failure",
+             FakeClient(catalogue_error=psirt.PsirtAuthError("rejected"))),
+            ("catalogue unreachable",
+             FakeClient(catalogue_error=psirt.PsirtUnreachableError("unreachable"))),
+            ("failure before any answer", FakeClient(fail_after=0)),
+            ("failure part-way through", FakeClient(fail_after=1)),
+            ("clean run", FakeClient()),
+        )
+        for label, client in cases:
+            with self.subTest(label):
+                try:
+                    assessment.analyze(INVENTORY, client)
+                except SystemExit as exc:  # pragma: no cover - the failure being guarded
+                    self.fail(f"analyze() exited the process on {label}: {exc}")
+                except psirt.PsirtError:
+                    pass  # raising is correct here; exiting is not
+
 
 class CallbackTests(unittest.TestCase):
     """`on_plan` and `on_progress` are what a caller builds a progress display from."""
