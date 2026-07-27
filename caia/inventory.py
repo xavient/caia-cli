@@ -1,10 +1,10 @@
 """
-Firewall inventory loading and compaction.
+Firewall inventory loading.
 
-The inventory is a spreadsheet (~1000 rows) with one row per firewall. For the AI we
-don't send every row; we collapse identical (model, family, version) rows into
-"combos" with a stable integer id and send only those. The analyzer expands the AI's
-chosen combo ids back into the full list of firewall names.
+The inventory is a spreadsheet (~1000 rows) with one row per firewall. Each row is read
+into a dict carrying the fields the check needs, plus the sheet's own columns verbatim so
+the report can reproduce them. Devices sharing a family, platform and release are
+collapsed into one question to Cisco later, in `matching.build_checks`.
 """
 
 from __future__ import annotations
@@ -97,47 +97,3 @@ def _cell(row, idx):
     if idx is None or idx >= len(row):
         return None
     return row[idx]
-
-
-def build_combos(inventory):
-    """Collapse the inventory into distinct (model, family, version) combos.
-
-    Returns (combos, combo_map):
-      combos    : list of {id, model, family, version, count} ordered by id
-      combo_map : {id -> [firewall_name, ...]}
-    """
-    order = []
-    index = {}
-    combo_map = {}
-    for fw in inventory:
-        key = (fw["model"], fw["family"], fw["version"])
-        if key not in index:
-            cid = len(order)
-            index[key] = cid
-            order.append(key)
-            combo_map[cid] = []
-        combo_map[index[key]].append(fw["name"])
-
-    combos = [
-        {
-            "id": cid,
-            "model": model,
-            "family": family,
-            "version": version,
-            "count": len(combo_map[cid]),
-        }
-        for cid, (model, family, version) in enumerate(order)
-    ]
-    return combos, combo_map
-
-
-def expand_combo_ids(combo_ids, combo_map):
-    """Turn a list of combo ids into a sorted, de-duplicated list of firewall names."""
-    names = set()
-    for cid in combo_ids or []:
-        try:
-            cid = int(cid)
-        except (TypeError, ValueError):
-            continue
-        names.update(combo_map.get(cid, []))
-    return sorted(names)

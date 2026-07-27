@@ -40,8 +40,8 @@ edits source.
 **⚠️ T001 MUST complete before any source file is edited.** Once the advisory path is deleted the
 baseline can no longer be produced from this working tree.
 
-- [ ] T001 Capture the pre-change equivalence baseline per [quickstart.md](./quickstart.md) Scenario 0: run the current `--api` path and keep the resulting report plus printed output at `/tmp/caia-baseline/`
-- [ ] T002 [P] Record the current full-suite result as the regression reference: `python -m unittest discover -s tests` output saved to `/tmp/caia-baseline/suite-before.txt`
+- [X] T001 Capture the pre-change equivalence baseline per [quickstart.md](./quickstart.md) Scenario 0: run the current `--api` path and keep the resulting report plus printed output at `/tmp/caia-baseline/`
+- [X] T002 [P] Record the current full-suite result as the regression reference: `python -m unittest discover -s tests` output saved to `/tmp/caia-baseline/suite-before.txt`
 
 **Checkpoint**: A golden report and a known-green suite exist to diff against.
 
@@ -54,10 +54,10 @@ deleted and the configuration cannot be reshaped.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T003 [P] Remove the advisory-driven analysis from `caia/analyzer.py`: delete `CISCO_HOST`, `is_valid_cisco_url`, `prompt_for_url`, `download_and_extract`, `_dumps`, `assessment_text`, `_assessment_label`, `run()`, `_dry_run()`, and the `cisco` / `fuelix` / `write_report` imports; rename `run_api()` to `run()`. Leave the shared helpers (`die`, `default_output_dir`, `ensure_dirs`, `_is_valid_inventory`, `_xlsx_candidates`, `resolve_inventory`, `_pick_inventory`, `_result_line`) **untouched** — research D6
-- [ ] T004 [P] Reduce the managed key set in `caia/config.py`: delete the `API_KEY` / `MODEL` / `BASE_URL` constants, set `KEYS` to the two Cisco keys, empty `DEFAULTS`, and drop the `fuelix` import — research D5, [contracts/config-file.md](./contracts/config-file.md) §2
-- [ ] T005 [P] Delete the AI-only inventory compaction from `caia/inventory.py`: `build_combos()` and `expand_combo_ids()`, and correct the module docstring that describes sending combos to the AI
-- [ ] T006 Drop the now-dead `validate_alias` parameter from `resolve_device()` and `build_checks()` in `caia/matching.py`, leaving the `True` behaviour as the only path. Mechanical only — no other change to this module (Principle IV). Depends on T003 removing its sole caller
+- [X] T003 [P] Remove the advisory-driven analysis from `caia/analyzer.py`: delete `CISCO_HOST`, `is_valid_cisco_url`, `prompt_for_url`, `download_and_extract`, `_dumps`, `assessment_text`, `_assessment_label`, `run()`, `_dry_run()`, and the `cisco` / `fuelix` / `write_report` imports; rename `run_api()` to `run()`. Leave the shared helpers (`die`, `default_output_dir`, `ensure_dirs`, `_is_valid_inventory`, `_xlsx_candidates`, `resolve_inventory`, `_pick_inventory`, `_result_line`) **untouched** — research D6
+- [X] T004 [P] Reduce the managed key set in `caia/config.py`: delete the `API_KEY` / `MODEL` / `BASE_URL` constants, set `KEYS` to the two Cisco keys, empty `DEFAULTS`, and drop the `fuelix` import — research D5, [contracts/config-file.md](./contracts/config-file.md) §2
+- [X] T005 [P] Delete the AI-only inventory compaction from `caia/inventory.py`: `build_combos()` and `expand_combo_ids()`, and correct the module docstring that describes sending combos to the AI
+- [X] T006 Drop the now-dead `validate_alias` parameter from `resolve_device()` and `build_checks()` in `caia/matching.py`, leaving the `True` behaviour as the only path. Mechanical only — no other change to this module (Principle IV). Depends on T003 removing its sole caller
 
 **Checkpoint**: The AI code path is unreachable and nothing outside the doomed modules imports them.
 
@@ -71,13 +71,13 @@ producing byte-identical results to the previous `--api` path.
 **Independent Test**: Run `caia` in a folder with an inventory and configured credentials; a
 timestamped HTML report appears, and it diffs clean against the T001 baseline.
 
-- [ ] T007 [US1] Remove the five retired options from `build_parser()` in `caia/cli.py`: `--api`, `--url`, `--dry-run`, `--keep-temp`, `--no-keep-temp`
-- [ ] T008 [US1] Simplify dispatch in `caia/cli.py`: `cmd_run()` calls `analyzer.run(args)` directly; delete the `--api`-plus-`--url` mutual-exclusion branch and its exit-2 path
-- [ ] T009 [US1] Apply the update-offer rule in `_start_of_run_update_nudge()` in `caia/cli.py`: delete the `args.url` condition, keeping only the suppression check and the TTY check (FR-015, research D4)
-- [ ] T010 [US1] Replace the parser description in `caia/cli.py` with the canonical one-line description from [contracts/product-copy.md](./contracts/product-copy.md) §1
-- [ ] T011 [P] [US1] Prune `tests/test_api_flow.py`: remove the four dry-run cases and `test_ai_service_key_is_never_consulted`. **Change nothing else in this file** — the remaining 33 cases are the frozen regression guard for FR-006
-- [ ] T012 [US1] Replace `ApiFlagTests` in `tests/test_cli.py` with cases asserting that `caia` with no mode option dispatches to `analyzer.run`, and that the removed options are absent from the parser
-- [ ] T013 [US1] Run the equivalence diff from [quickstart.md](./quickstart.md) Scenario 1 against the T001 baseline. Any difference other than the timestamp is an FR-006 violation and blocks this story
+- [X] T007 [US1] Remove the five retired options from `build_parser()` in `caia/cli.py`: `--api`, `--url`, `--dry-run`, `--keep-temp`, `--no-keep-temp`
+- [X] T008 [US1] Simplify dispatch in `caia/cli.py`: `cmd_run()` calls `analyzer.run(args)` directly; delete the `--api`-plus-`--url` mutual-exclusion branch and its exit-2 path
+- [X] T009 [US1] Apply the update-offer rule in `_start_of_run_update_nudge()` in `caia/cli.py`: delete the `args.url` condition, keeping only the suppression check and the TTY check (FR-015, research D4)
+- [X] T010 [US1] Replace the parser description in `caia/cli.py` with the canonical one-line description from [contracts/product-copy.md](./contracts/product-copy.md) §1
+- [X] T011 [P] [US1] Prune `tests/test_api_flow.py`: remove the four dry-run cases and `test_ai_service_key_is_never_consulted`. **Change nothing else in this file** — the remaining 28 cases are the frozen regression guard for FR-006
+- [X] T012 [US1] Replace `ApiFlagTests` in `tests/test_cli.py` with cases asserting that `caia` with no mode option dispatches to `analyzer.run`, and that the removed options are absent from the parser
+- [X] T013 [US1] Run the equivalence diff from [quickstart.md](./quickstart.md) Scenario 1 against the T001 baseline. Any difference other than the timestamp is an FR-006 violation and blocks this story
 
 **Checkpoint**: `caia` alone produces the report, and it is provably the same report.
 
@@ -92,12 +92,12 @@ and disappear on the next save.
 settings; only Cisco values are prompted, and the saved file afterwards contains only the two
 managed keys with owner-only permissions.
 
-- [ ] T014 [US2] Remove the FueliX section from `run_config()` in `caia/config.py` — API key prompt, model selection, and the base-URL note in the completion output. Keep the Cisco flow, its verification, and its three outcomes exactly as they are (FR-017)
-- [ ] T015 [US2] Update the configuration screen title and the trailing hints in `caia/config.py` to name the current product and only the Cisco settings
-- [ ] T016 [US2] Rewrite the configuration file header comments emitted by `save()` in `caia/config.py` per [contracts/config-file.md](./contracts/config-file.md) §4
-- [ ] T017 [US2] Reword `_report_preserved_config()` in `caia/cli.py` so the post-uninstall message names Cisco credentials rather than "API key and model" (FR-020)
-- [ ] T018 [US2] Prune `tests/test_config.py`: remove the AI key/model/base-URL resolution cases, the defaults cases, and the FueliX prompt cases. Keep every Cisco credential, verification, and permissions case untouched
-- [ ] T019 [P] [US2] Add cases to `tests/test_config.py` proving obsolete keys are inert: a file containing `FUELIX_*` produces no error on read, and those lines are absent after a save (FR-018, FR-019)
+- [X] T014 [US2] Remove the FueliX section from `run_config()` in `caia/config.py` — API key prompt, model selection, and the base-URL note in the completion output. Keep the Cisco flow, its verification, and its three outcomes exactly as they are (FR-017)
+- [X] T015 [US2] Update the configuration screen title and the trailing hints in `caia/config.py` to name the current product and only the Cisco settings
+- [X] T016 [US2] Rewrite the configuration file header comments emitted by `save()` in `caia/config.py` per [contracts/config-file.md](./contracts/config-file.md) §4
+- [X] T017 [US2] Reword `_report_preserved_config()` in `caia/cli.py` so the post-uninstall message names Cisco credentials rather than "API key and model" (FR-020)
+- [X] T018 [US2] Prune `tests/test_config.py`: remove the AI key/model/base-URL resolution cases, the defaults cases, and the FueliX prompt cases. Keep every Cisco credential, verification, and permissions case untouched
+- [X] T019 [P] [US2] Add cases to `tests/test_config.py` proving obsolete keys are inert: a file containing `FUELIX_*` produces no error on read, and those lines are absent after a save (FR-018, FR-019)
 
 **Checkpoint**: One credential set, and upgrading users meet no error from what they already had.
 
@@ -111,10 +111,10 @@ managed keys with owner-only permissions.
 **Independent Test**: Run the tool with each removed option in turn; each exits 2 with a message
 naming the option, and no analysis, report, or management action occurs.
 
-- [ ] T020 [US3] Add the removed-option registry and guard to `caia/cli.py` per [contracts/cli-surface.md](./contracts/cli-surface.md) §3–§4, invoked from `main()` **before** the banner and before the parser is built. Match option names exactly, including the `--url=<value>` form; exit 2 (research D1, D2, D3)
-- [ ] T021 [US3] Add guard tests to `tests/test_cli.py`: each of the five removed options refuses with exit 2 and a message naming that option and stating what to run instead
-- [ ] T022 [P] [US3] Add precedence tests to `tests/test_cli.py`: `--api --help`, `--help --api`, and `--uninstall --dry-run` all refuse; assert specifically that the uninstall case performs no uninstall (FR-011)
-- [ ] T023 [P] [US3] Add a resembling-option test to `tests/test_cli.py`: `--dry` and `--urls` produce argparse's unrecognised-argument error, **not** the removal message (FR-012)
+- [X] T020 [US3] Add the removed-option registry and guard to `caia/cli.py` per [contracts/cli-surface.md](./contracts/cli-surface.md) §3–§4, invoked from `main()` **before** the banner and before the parser is built. Match option names exactly, including the `--url=<value>` form; exit 2 (research D1, D2, D3)
+- [X] T021 [US3] Add guard tests to `tests/test_cli.py`: each of the five removed options refuses with exit 2 and a message naming that option and stating what to run instead
+- [X] T022 [P] [US3] Add precedence tests to `tests/test_cli.py`: `--api --help`, `--help --api`, and `--uninstall --dry-run` all refuse; assert specifically that the uninstall case performs no uninstall (FR-011)
+- [X] T023 [P] [US3] Add a resembling-option test to `tests/test_cli.py`: `--dry` and `--urls` produce argparse's unrecognised-argument error, **not** the removal message (FR-012)
 
 **Checkpoint**: Old command lines fail informatively instead of confusingly or dangerously.
 
@@ -128,15 +128,15 @@ with no AI claim and one credential in the prerequisites.
 **Independent Test**: Search the product, docs, samples, and packaging for any AI reference or the
 old product name; nothing is found. `caia --help` shows the new name, tagline, and description.
 
-- [ ] T024 [P] [US4] Update `_NAME` and `_SLOGAN` in `caia/ui.py` to the canonical product name and tagline (with the ` · TELUS Digital` suffix) from [contracts/product-copy.md](./contracts/product-copy.md)
-- [ ] T025 [P] [US4] Update the `--config` and `--yes` help strings in `caia/cli.py` per [contracts/cli-surface.md](./contracts/cli-surface.md) §2 — `--yes` must state that it skips the uninstall confirmation (FR-014)
-- [ ] T026 [P] [US4] Update the package docstring in `caia/__init__.py` and the docstring cross-reference to the deleted siblings in `caia/psirt.py`
-- [ ] T027 [P] [US4] Update `description` in `pyproject.toml` to the canonical tagline (without the attribution suffix)
-- [ ] T028 [P] [US4] Rewrite `.env.example` to document only `CISCO_CLIENT_ID` and `CISCO_CLIENT_SECRET` (FR-035)
-- [ ] T029 [P] [US4] Restructure `README.md` per research D11: remove the mode-comparison table, the advisory-mode run section, the FueliX key section, and the AI troubleshooting entries as units; re-sequence to one path (prerequisites → install → configure → run → read the report → update/uninstall); correct the h1, tagline, prerequisites, flag table, and maintainer module table; add the removal notice (FR-027)
-- [ ] T030 [P] [US4] Restructure `docs/index.html`: `<title>`, meta description, hero tagline, the "AI impact analysis" feature card, prerequisites, and run steps; remove the "Get your FueliX API key" section and renumber the remaining steps
-- [ ] T031 [P] [US4] Update the product-name assertion in `tests/test_banner.py` (it asserts the old name literally, so it fails until T024 lands — intentional)
-- [ ] T032 [US4] Verify `README.md` and `docs/index.html` agree with each other and with the product, and that each presents exactly one way to run the tool (FR-026, SC-012). Depends on T029 and T030
+- [X] T024 [P] [US4] Update `_NAME` and `_SLOGAN` in `caia/ui.py` to the canonical product name and tagline (with the ` · TELUS Digital` suffix) from [contracts/product-copy.md](./contracts/product-copy.md)
+- [X] T025 [P] [US4] Update the `--config` and `--yes` help strings in `caia/cli.py` per [contracts/cli-surface.md](./contracts/cli-surface.md) §2 — `--yes` must state that it skips the uninstall confirmation (FR-014)
+- [X] T026 [P] [US4] Update the package docstring in `caia/__init__.py` and the docstring cross-reference to the deleted siblings in `caia/psirt.py`
+- [X] T027 [P] [US4] Update `description` in `pyproject.toml` to the canonical tagline (without the attribution suffix)
+- [X] T028 [P] [US4] Rewrite `.env.example` to document only `CISCO_CLIENT_ID` and `CISCO_CLIENT_SECRET` (FR-035)
+- [X] T029 [P] [US4] Restructure `README.md` per research D11: remove the mode-comparison table, the advisory-mode run section, the FueliX key section, and the AI troubleshooting entries as units; re-sequence to one path (prerequisites → install → configure → run → read the report → update/uninstall); correct the h1, tagline, prerequisites, flag table, and maintainer module table; add the removal notice (FR-027)
+- [X] T030 [P] [US4] Restructure `docs/index.html`: `<title>`, meta description, hero tagline, the "AI impact analysis" feature card, prerequisites, and run steps; remove the "Get your FueliX API key" section and renumber the remaining steps
+- [X] T031 [P] [US4] Update the product-name assertion in `tests/test_banner.py` (it asserts the old name literally, so it fails until T024 lands — intentional)
+- [X] T032 [US4] Verify `README.md` and `docs/index.html` agree with each other and with the product, and that each presents exactly one way to run the tool (FR-026, SC-012). Depends on T029 and T030
 
 **Checkpoint**: The tool's description matches what it does.
 
@@ -149,7 +149,7 @@ old product name; nothing is found. `caia --help` shows the new name, tagline, a
 **Independent Test**: Search the constitution for AI-provider assumptions; matches appear only in
 the amendment history.
 
-- [ ] T033 [US5] Verify the committed constitution v3.0.0 satisfies FR-028 to FR-031 per [quickstart.md](./quickstart.md) Scenario 5. **No code change expected** — the amendment landed in commit `e043d41` as a prerequisite of this feature; this task confirms it and records the result
+- [X] T033 [US5] Verify the committed constitution v3.0.0 satisfies FR-028 to FR-031 per [quickstart.md](./quickstart.md) Scenario 5. **No code change expected** — the amendment landed in commit `e043d41` as a prerequisite of this feature; this task confirms it and records the result
 
 **Checkpoint**: The Constitution Check in future planning is a meaningful gate.
 
@@ -162,15 +162,15 @@ the amendment history.
 **Independent Test**: The deleted modules do not exist, the suite passes with no reference to the
 retired mode, and every declared dependency is reachable from surviving code.
 
-- [ ] T034 [P] [US6] Delete `caia/fuelix.py`
-- [ ] T035 [P] [US6] Delete `caia/cisco.py`
-- [ ] T036 [P] [US6] Delete `caia/report.py`
-- [ ] T037 [P] [US6] Delete `tests/test_extraction.py`
-- [ ] T038 [US6] Remove `WriteReportTests` from `tests/test_folders.py`, keeping `ResolveInventoryTests`, `PickerTests`, and `OutputDirTests` — they cover shared helpers that survive
-- [ ] T039 [US6] Reduce `tools/install-test.sh` to surviving flows: drop the advisory-mode checks and the dry-run steps; keep install, `--help`, the credential-refusal path, and a run invoked with no mode option (FR-034)
-- [ ] T040 [P] [US6] Set `VERSION` to `4.0.0` (FR-037)
-- [ ] T041 [US6] Confirm each runtime dependency in `pyproject.toml` is still reachable from surviving code — `openpyxl` from `caia/inventory.py`, `python-dotenv` from `caia/config.py` — and remove any that is not (FR-036, research D7)
-- [ ] T042 [US6] Run the residue search from [quickstart.md](./quickstart.md) Scenario 6 across `caia/`, `tests/`, `tools/`, `docs/`, `README.md`, `.env.example`, and `pyproject.toml` (SC-005)
+- [X] T034 [P] [US6] Delete `caia/fuelix.py`
+- [X] T035 [P] [US6] Delete `caia/cisco.py`
+- [X] T036 [P] [US6] Delete `caia/report.py`
+- [X] T037 [P] [US6] Delete `tests/test_extraction.py`
+- [X] T038 [US6] Remove `WriteReportTests` from `tests/test_folders.py`, keeping `ResolveInventoryTests`, `PickerTests`, and `OutputDirTests` — they cover shared helpers that survive
+- [X] T039 [US6] Reduce `tools/install-test.sh` to surviving flows: drop the advisory-mode checks and the dry-run steps; keep install, `--help`, the credential-refusal path, and a run invoked with no mode option (FR-034)
+- [X] T040 [P] [US6] Set `VERSION` to `4.0.0` (FR-037)
+- [X] T041 [US6] Confirm each runtime dependency in `pyproject.toml` is still reachable from surviving code — `openpyxl` from `caia/inventory.py`, `python-dotenv` from `caia/config.py` — and remove any that is not (FR-036, research D7)
+- [X] T042 [US6] Run the residue search from [quickstart.md](./quickstart.md) Scenario 6 across `caia/`, `tests/`, `tools/`, `docs/`, `README.md`, `.env.example`, and `pyproject.toml` (SC-005)
 
 **Checkpoint**: The removal is complete rather than partial.
 
@@ -178,10 +178,10 @@ retired mode, and every declared dependency is reachable from surviving code.
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T043 Run the full test suite over `tests/` (`python -m unittest discover -s tests -v`) and diff the result against `/tmp/caia-baseline/suite-before.txt` from T002, accounting for exactly the cases removed by T011, T018, T037, and T038
-- [ ] T044 [P] Run `tools/install-test.sh` end to end and confirm every step applies to the surviving tool
-- [ ] T045 Walk every scenario in [quickstart.md](./quickstart.md) and record the outcome, including the network confirmation that no AI endpoint is contacted (SC-004)
-- [ ] T046 Re-check the change against the Constitution Check table in [plan.md](./plan.md), confirming all twelve gates still pass against the delivered code
+- [X] T043 Run the full test suite over `tests/` (`python -m unittest discover -s tests -v`) and diff the result against `/tmp/caia-baseline/suite-before.txt` from T002, accounting for exactly the cases removed by T011, T018, T037, and T038
+- [X] T044 [P] Run `tools/install-test.sh` end to end and confirm every step applies to the surviving tool
+- [X] T045 Walk every scenario in [quickstart.md](./quickstart.md) and record the outcome, including the network confirmation that no AI endpoint is contacted (SC-004)
+- [X] T046 Re-check the change against the Constitution Check table in [plan.md](./plan.md), confirming all twelve gates still pass against the delivered code
 
 ---
 

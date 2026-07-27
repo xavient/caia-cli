@@ -235,16 +235,14 @@ class Reason:
 # --------------------------------------------------------------------------- #
 # Device resolution (outcome table rows 1-3, resolved locally, no request)
 # --------------------------------------------------------------------------- #
-def resolve_device(device, catalogues, validate_alias=True):
+def resolve_device(device, catalogues):
     """Resolve a device to the Cisco query it needs, or to a local NEEDS_REVIEW reason.
 
     Returns (check, reason) with exactly one of the two set. `check` is the
     (os_type, platform_alias, release) tuple identifying the question to ask.
 
-    `validate_alias=False` skips the check that Cisco currently lists the mapped alias.
-    Only the offline dry run uses that, because it has no catalogues to validate against;
-    a real run always validates, so a platform Cisco has not aliased yet cannot silently
-    become a query.
+    A mapped alias is always validated against Cisco's catalogue, so a platform Cisco has
+    not aliased yet cannot silently become a query.
     """
     family = str(device.get("family") or "").strip()
     model = str(device.get("model") or "").strip()
@@ -265,9 +263,7 @@ def resolve_device(device, catalogues, validate_alias=True):
     # Row 3 - the model maps to no alias, or to one Cisco does not list.
     if family_takes_platform(os_type):
         alias = platform_alias_for(model, os_type)
-        unknown = alias is None or (validate_alias
-                                    and not catalogues.known_alias(os_type, alias))
-        if unknown:
+        if alias is None or not catalogues.known_alias(os_type, alias):
             return None, Reason(MODEL_UNMAPPED, model=model or "(blank)")
     else:
         alias = None
@@ -314,7 +310,7 @@ def verdict_from_outcome(check, catalogues, outcome, advisories=None, raw_releas
     return NEEDS_REVIEW, Reason(CHECK_INCOMPLETE)
 
 
-def build_checks(devices, catalogues, validate_alias=True):
+def build_checks(devices, catalogues):
     """Collapse devices into the distinct questions Cisco needs to be asked.
 
     Returns (checks, unresolved) where `checks` is an ordered {check tuple: [device, ...]}
@@ -325,7 +321,7 @@ def build_checks(devices, catalogues, validate_alias=True):
     checks = {}
     unresolved = []
     for device in devices:
-        check, reason = resolve_device(device, catalogues, validate_alias=validate_alias)
+        check, reason = resolve_device(device, catalogues)
         if reason is not None:
             unresolved.append((device, reason))
             continue

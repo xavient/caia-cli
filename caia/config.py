@@ -1,9 +1,9 @@
-"""Per-user configuration: FueliX API key, model, and base URL.
+"""Per-user configuration: the Cisco PSIRT API credentials.
 
 Stored in an OS-appropriate per-user location (not any working folder), readable by later runs
 from any folder. Resolution precedence for every setting is: environment variable -> per-user
-config file -> built-in default. Standard library only for path/file handling; the API key file
-is owner-only where the OS supports it. See specs/004-uv-tool-distribution/contracts/config.md.
+config file -> built-in default. Standard library only for path/file handling; the file is
+owner-only where the OS supports it. See specs/007-decommission-ai-analyzer/contracts/config-file.md.
 """
 
 from __future__ import annotations
@@ -12,23 +12,22 @@ import os
 import sys
 from pathlib import Path
 
-from caia import fuelix, ui
+from caia import ui
 
 APP_DIR_NAME = "caia"
 CONFIG_FILE_NAME = "config"
 
-# Keys managed here, mirroring the environment-variable names the app already honors.
-API_KEY = "FUELIX_API_KEY"
-MODEL = "FUELIX_MODEL"
-BASE_URL = "FUELIX_BASE_URL"
-# Cisco PSIRT API credentials, used only by the inventory-driven check (`--api`).
+# Keys managed here, mirroring the environment-variable names the app honors.
 # The client id is an application identifier, not a secret; the client secret is a secret
 # and is handled as one throughout (never echoed, logged, or written outside this file).
 CISCO_CLIENT_ID = "CISCO_CLIENT_ID"
 CISCO_CLIENT_SECRET = "CISCO_CLIENT_SECRET"
-KEYS = (API_KEY, MODEL, BASE_URL, CISCO_CLIENT_ID, CISCO_CLIENT_SECRET)
+KEYS = (CISCO_CLIENT_ID, CISCO_CLIENT_SECRET)
 
-DEFAULTS = {MODEL: fuelix.DEFAULT_MODEL, BASE_URL: fuelix.DEFAULT_BASE_URL}
+# Nothing the product manages has a built-in default; an absent setting resolves to "".
+# Settings an earlier version managed are not listed here, so they are never read and are
+# dropped from the file the next time it is saved (spec 007 FR-018, FR-019).
+DEFAULTS = {}
 
 
 # --------------------------------------------------------------------------- #
@@ -83,11 +82,10 @@ def save(values):
     path = config_path()
 
     lines = [
-        "# Cisco Advisory Impact Agent configuration.",
+        "# Cisco Advisory Impact Analyzer configuration.",
         "# Managed by `caia --config`; you may edit values by hand.",
         "# Environment variables of the same name override every value below:",
-        "#   FUELIX_API_KEY / FUELIX_MODEL / FUELIX_BASE_URL  - advisory-driven analysis",
-        "#   CISCO_CLIENT_ID / CISCO_CLIENT_SECRET            - inventory-driven check (--api)",
+        "#   CISCO_CLIENT_ID / CISCO_CLIENT_SECRET  - Cisco PSIRT API access",
     ]
     for key in KEYS:
         val = values.get(key)
@@ -214,62 +212,39 @@ def _verify_cisco(client_id, client_secret, interactive):
 
 
 def run_config():
-    """Interactively set every credential and setting; persist to the per-user config file.
+    """Interactively set the Cisco credentials; persist to the per-user config file.
 
-    One linear pass, every prompt skippable. Each mode gates only on its own credentials,
-    so a user of `--api` alone never has to supply an AI service key and vice versa
-    (spec 006 FR-034..FR-036).
+    One linear pass, every prompt skippable, so a user can walk past a value they intend to
+    supply later (spec 007 FR-016, FR-017). Settings an earlier version managed are neither
+    prompted for nor carried forward: `save` writes only the keys in `KEYS`, so they simply
+    disappear from the file (FR-018).
     """
     existing = load_file()
     interactive = sys.stdin.isatty()
-    ui.title("Configure Cisco Advisory Impact Agent")
+    ui.title("Configure Cisco Advisory Impact Analyzer")
 
-    # --- FueliX (advisory-driven analysis) ------------------------------------ #
-    ui.system("FueliX AI — used by the advisory-driven analysis (caia --url).")
-    api_key = _prompt_secret("FueliX API key", existing.get(API_KEY))
-
-    current_model = existing.get(MODEL, fuelix.DEFAULT_MODEL)
-    options = list(fuelix.KNOWN_MODELS)
-    if current_model not in options:
-        options = [current_model] + options
-    ui.plain()
-    ui.system("Choose the FueliX model:")
-    model = ui.select("Model", options, default=current_model)
-
-    # Base URL is not prompted (FR-010); preserve the existing/default so the file stays editable.
-    base_url = existing.get(BASE_URL, fuelix.DEFAULT_BASE_URL)
-
-    # --- Cisco PSIRT API (inventory-driven check) ---------------------------- #
-    ui.plain()
-    ui.system("Cisco PSIRT API — used by the inventory-driven check (caia --api).")
+    ui.system("Cisco PSIRT API — the source of every verdict.")
     ui.plain(ui.dim("Get your own client ID and secret from https://developer.cisco.com/psirt/"))
     # The client ID names the calling application and is not a secret, so it is echoed:
-    # seeing it lets you confirm a paste landed. The secret is never displayed (FR-037).
+    # seeing it lets you confirm a paste landed. The secret is never displayed (FR-017).
     cisco_id = _prompt_visible("Cisco client ID", existing.get(CISCO_CLIENT_ID))
     cisco_secret = _prompt_secret("Cisco client secret", existing.get(CISCO_CLIENT_SECRET))
 
-    # Verify only when both values are available for this session (FR-044).
+    # Verify only when both values are available for this session (FR-017).
     if cisco_id and cisco_secret:
         if not _verify_cisco(cisco_id, cisco_secret, interactive):
             ui.plain()
             ui.warn("The Cisco credentials were not saved. Re-run "
                     + ui.bold("caia --config") + " to enter them again.")
-            cisco_id = existing.get(CISCO_CLIENT_ID, "")
-            cisco_secret = existing.get(CISCO_CLIENT_SECRET, "")
-            path = save({API_KEY: api_key, MODEL: model, BASE_URL: base_url,
-                         CISCO_CLIENT_ID: cisco_id, CISCO_CLIENT_SECRET: cisco_secret})
-            ui.plain(ui.dim(f"Other settings were saved to {path}."))
+            path = save({CISCO_CLIENT_ID: existing.get(CISCO_CLIENT_ID, ""),
+                         CISCO_CLIENT_SECRET: existing.get(CISCO_CLIENT_SECRET, "")})
+            ui.plain(ui.dim(f"Previously saved values were kept in {path}."))
             return 1
 
-    path = save({API_KEY: api_key, MODEL: model, BASE_URL: base_url,
-                 CISCO_CLIENT_ID: cisco_id, CISCO_CLIENT_SECRET: cisco_secret})
+    path = save({CISCO_CLIENT_ID: cisco_id, CISCO_CLIENT_SECRET: cisco_secret})
     ui.plain()
     ui.ok("Saved configuration to " + ui.bold(str(path)) + ".")
-    ui.plain(ui.dim("The base URL is not prompted; edit the file or set FUELIX_BASE_URL to change it."))
-    if not api_key:
-        ui.plain(ui.dim("No FueliX key was set, so the advisory-driven analysis "
-                        "(caia --url) will ask for one when you run it."))
     if not (cisco_id and cisco_secret):
-        ui.plain(ui.dim("Cisco credentials are incomplete, so caia --api will ask for "
+        ui.plain(ui.dim("Cisco credentials are incomplete, so caia will ask for "
                         "them when you run it."))
     return 0

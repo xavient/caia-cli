@@ -2,19 +2,18 @@
   <img src="docs/TELUS_Digital_logo.png" alt="TELUS Digital" width="360">
 </p>
 
-<h1 align="center">Cisco Advisory Impact Agent</h1>
+<h1 align="center">Cisco Advisory Impact Analyzer</h1>
 
-<p align="center"><strong>Agentic firewall impact analysis for Cisco security advisories</strong></p>
+<p align="center"><strong>Fleet-wide firewall impact analysis, straight from Cisco</strong></p>
 
 ---
 
-Paste a Cisco **Event Response (ERP)** link and get back a spreadsheet telling you
-**which of your firewalls are affected**.
+Run one command in the folder holding your firewall inventory and get back an HTML report
+telling you **which of your firewalls Cisco lists as vulnerable, and to what**.
 
-Behind the scenes it finds every security advisory referenced by the ERP, downloads each
-advisory's official data (CSAF), and uses AI (via **FueliX**) to compare the affected
-products and software releases against **your firewall inventory**. The result is a
-timestamped Excel file listing, per advisory, the impacted firewalls.
+It asks Cisco's **PSIRT advisory API** — the same published data behind Cisco's public
+Software Checker — which advisories apply to each firewall's software release on its exact
+hardware model, and reports the answer. Every verdict comes from Cisco; nothing is inferred.
 
 Installed as a **[uv](https://docs.astral.sh/uv/) tool**: one install command, then a single
 `caia` command you can run from any folder. Works on **macOS,
@@ -28,14 +27,12 @@ Windows, and Linux**.
 | - | ----------- | ------------- |
 | 1 | **uv** (recommended) — or just **Python 3.9+** | It manages Python for you. Not sure if you have it? See [Get uv](#get-uv) below — check first, install only if needed. Can't install uv? See [Install without uv](#install-without-uv-python-only) — you only need Python. |
 | 2 | **Git** | The uv install command below pulls the tool straight from GitHub, so Git must be installed first. Not sure if you have it? See [Get Git](#get-git) below. |
-| 3 | **A FueliX API key** — for advisory mode | Get yours from <https://dev.fuelix.ai> — each person needs their own (steps below). |
-| 4 | **Cisco PSIRT API credentials** — for inventory mode (`--api`) | A client ID and client secret from <https://developer.cisco.com/psirt/> — each person needs their own. |
-| 5 | **Your firewall inventory** as an Excel `.xlsx` file in the folder you run from | You build this yourself (format below). |
-| 6 | **Internet access** to `sec.cloudapps.cisco.com` and `api.fuelix.ai`, plus `apix.cisco.com` and `id.cisco.com` for `--api` | Usually already available; corporate proxies can block these. |
+| 3 | **Cisco PSIRT API credentials** | A client ID and client secret from <https://developer.cisco.com/psirt/> — each person needs their own (steps below). |
+| 4 | **Your firewall inventory** as an Excel `.xlsx` file in the folder you run from | You build this yourself (format below). |
+| 5 | **Internet access** to `apix.cisco.com` and `id.cisco.com` | Usually already available; corporate proxies can block these. |
 
-> Every credential is stored once, per user, via `caia --config`. You only need the ones
-> for the mode you use: **advisory mode** needs the FueliX key, **inventory mode** needs the
-> Cisco credentials. Each mode refuses to run without its own, and points you at `--config`.
+> Your credentials are stored once, per user, via `caia --config`. The tool refuses to run
+> without them and points you at `--config`.
 
 ### Get uv
 
@@ -140,15 +137,14 @@ repository to clone and no virtual environment to create or activate.
 > no need to re-run `--config`. Note that `caia --update` cannot make this jump for you: the
 > distribution name changed, so an old install has to be replaced with the command above.
 
-Then set your FueliX API key once (stored per-user, used from any folder):
+Then set your Cisco credentials once (stored per-user, used from any folder):
 
 ```bash
 caia --config
 ```
 
-`--config` asks for your API key (typing is hidden) and lets you pick the AI model from a short
-list (default `claude-sonnet-5`). The values are saved to a per-user config file — see
-[Configuration](#configuration-your-api-key) below.
+`--config` asks for your Cisco client ID and client secret, checks them against Cisco, and
+saves them to a per-user config file — see [Configuration](#configuration) below.
 
 ---
 
@@ -181,7 +177,7 @@ py -m pip install .
 
 This installs the `caia` command **inside that environment**. From then
 on it behaves exactly like the uv install — use it as described in [Run it](#run-it) and
-[Configuration](#configuration-your-api-key) (`caia --config`, then
+[Configuration](#configuration) (`caia --config`, then
 `caia` from your inventory folder).
 
 **Notes for this path:**
@@ -193,41 +189,29 @@ on it behaves exactly like the uv install — use it as described in [Run it](#r
 - **Updating is manual here.** `--update` is uv-specific and will report that uv wasn't found. To
   update, download the newer ZIP and re-run `python -m pip install .` in your environment. Pass
   `--no-update-check` to skip the start-of-run version check.
-- Everything else — `--config`, inventory discovery, the `output/` folder, `--dry-run`, and the
-  analysis itself — works identically to the uv install.
+- Everything else — `--config`, inventory discovery, the `output/` folder, and the check
+  itself — works identically to the uv install.
 
 ---
 
 ## Run it
 
-There are **two modes**, and they answer opposite questions. Pick the one that matches what
-you're asking:
-
-| | Advisory mode (default) | Inventory mode (`--api`) |
-| --- | --- | --- |
-| **Question** | "Given this advisory, which of my firewalls are affected?" | "Given my inventory, which firewalls are vulnerable right now, and to what?" |
-| **You supply** | An ERP or advisory link | Nothing but the inventory |
-| **Answer comes from** | AI reading the advisory's text | Cisco's own published data — no AI |
-| **Output** | `analysis_output_<timestamp>.xlsx` | `impact_report_<timestamp>.html` |
-| **Needs** | FueliX API key | Cisco PSIRT client ID + secret |
-
-The output formats differ because the reports are read differently. The spreadsheet is one
-row per advisory, which suits a per-advisory review. The HTML report is one row per firewall
-with clickable advisory links, collapsible detail and filtering — which is what a
-fleet-wide worklist needs, and what a spreadsheet handles badly once a single device has
-dozens of advisories against it.
-
-### Inventory mode — check everything at once
-
-`cd` into the folder holding your inventory, then:
+`cd` into the folder holding your inventory `.xlsx`, then:
 
 ```bash
-caia --api
+caia
 ```
 
-No link needed. The tool asks Cisco which published advisories apply to each firewall's
-software release on its exact hardware model, then writes
-**`impact_report_<date>_<time>.html`** into the **`output`** folder. Open it in any browser.
+That's the whole thing. No link to paste, no mode to choose. The tool finds your inventory in
+that folder (if there's more than one candidate, it lists them and lets you pick), asks Cisco
+which published advisories apply to each firewall's software release on its exact hardware
+model, and writes **`impact_report_<date>_<time>.html`** into an **`output`** folder inside
+your current folder (created automatically). Open it in any browser.
+
+Each run adds a new timestamped file, so previous reports are kept. Press **Ctrl+C** at any
+time to cancel cleanly.
+
+### Understanding the output
 
 Every firewall gets exactly one status:
 
@@ -243,6 +227,9 @@ Cisco never shipped (e.g. ASA 9.18 on 5500-X hardware). The tool names which, so
 becomes a data-quality fix rather than a mystery. A device that could not be checked is
 never reported as safe.
 
+The report is a single self-contained file: it filters, sorts and expands with no network
+access, so it survives being emailed or archived.
+
 Two limits are stated in every report, and worth knowing up front:
 
 - Cisco's data holds **no advisories published before January 2022** for ASA, FMC, FTD and
@@ -251,56 +238,20 @@ Two limits are stated in every report, and worth knowing up front:
   "listed as affected", not "exploitable".
 
 A run paces itself to stay inside Cisco's request quota, so a large inventory takes a few
-minutes; progress is printed as it goes. Add `--dry-run` to see exactly what would be asked
-without contacting Cisco at all.
+minutes; progress is printed as it goes.
 
-### Advisory mode — check one advisory
-
-`cd` into the folder that holds your inventory `.xlsx`, then:
-
-```bash
-caia
-```
-
-The tool finds your inventory in that folder (if there's more than one candidate, it lists them
-and lets you pick), then **prompts for the Cisco ERP link**, for example:
-
-```
-https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75736
-```
-
-(A single advisory link — `.../CiscoSecurityAdvisory/cisco-sa-...` — also works.)
-
-After you confirm, it analyzes each advisory against your inventory and writes a file named
-**`analysis_output_<date>_<time>.xlsx`** into an **`output`** folder inside your current folder
-(created automatically). Each run adds a new timestamped file, so previous reports are kept.
-
-Press **Ctrl+C** at any time to cancel cleanly.
-
-### Understanding the output
-
-The spreadsheet has three columns:
-
-| Column | What it means |
-| ------ | ------------- |
-| **Vendor Advisory#** | the advisory id (e.g. `cisco-sa-...`) |
-| **Effected Product Description** | a short summary of the affected products |
-| **Expected Assessment** | the impacted firewalls (one `FirewallName` per line), or `Indeterminate` / `Not Affected` |
-
-- **A list of firewall names** — those devices match the affected product and software
-  release; review them.
-- **`Not Affected`** — the advisory applies to ASA/FTD, but none of your devices are on an
-  affected release.
-- **`Indeterminate`** — impact can't be decided from the inventory alone. Usually because
-  it depends on runtime configuration you don't track (High Availability, VPN/SAML, file
-  policy, Snort settings, …) or because it only affects products you don't have (FMC,
-  cdFMC, SCC, Snort). These need a manual look.
+> **Coming from version 3.x?** The advisory-driven mode — `caia --url <ERP-link>`, which used
+> AI to read one advisory and produced an Excel file — **has been removed in 4.0.0**, along
+> with `--api`, `--dry-run`, `--keep-temp` and `--no-keep-temp`. What `--api` used to do is now
+> what plain `caia` does. If you pass any of the removed options the tool tells you so and what
+> to run instead. You no longer need a FueliX API key; any leftover FueliX settings in your
+> config file are ignored and disappear the next time you run `--config`.
 
 ---
 
 ## Keeping it up to date
 
-New releases improve the advisory-matching logic, so it's worth staying current:
+New releases improve the matching logic, so it's worth staying current:
 
 ```bash
 caia --version   # print your version; note if a newer one exists
@@ -329,9 +280,9 @@ caia --uninstall --yes    # skip the prompt (for scripts / fleet cleanup)
 ```
 
 This removes the `caia` command and its uv-managed environment. **Your saved settings are kept** —
-the per-user config file (see [Configuration](#configuration-your-api-key) for its exact location)
-is never touched, so your API key is preserved; on success the tool prints the path and you can
-delete that file yourself if you want it gone.
+the per-user config file (see [Configuration](#configuration) for its exact location)
+is never touched, so your Cisco credentials are preserved; on success the tool prints the path
+and you can delete that file yourself if you want it gone.
 
 - `--uninstall` is uv-specific. If you installed [without uv](#install-without-uv-python-only), it
   reports there's nothing to uninstall — remove it with the Python tooling you used
@@ -344,9 +295,9 @@ delete that file yourself if you want it gone.
 
 ---
 
-## Configuration (your API keys)
+## Configuration
 
-`caia --config` stores your settings in a per-user file, so every run
+`caia --config` stores your credentials in a per-user file, so every run
 in any folder can find them:
 
 | OS | Config file |
@@ -358,26 +309,15 @@ in any folder can find them:
 The file is `KEY=value` and looks like this (you may edit it by hand):
 
 ```
-FUELIX_API_KEY=your-key-here
-FUELIX_MODEL=claude-sonnet-5
-FUELIX_BASE_URL=https://api.fuelix.ai/v1
 CISCO_CLIENT_ID=your-cisco-client-id
 CISCO_CLIENT_SECRET=your-cisco-client-secret
 ```
 
-- **`FUELIX_API_KEY`** — your personal key from the Dev Portal (steps below). Needed by
-  advisory mode only.
-- **`FUELIX_MODEL`** (optional) — chosen from a menu during `--config`; default `claude-sonnet-5`.
-- **`FUELIX_BASE_URL`** (optional) — the API endpoint; **not** prompted by `--config`. Change it
-  only by editing the file or setting the environment variable, and only if told to.
-- **`CISCO_CLIENT_ID`** / **`CISCO_CLIENT_SECRET`** — your personal Cisco PSIRT API
-  credentials (steps below). Needed by inventory mode (`--api`) only.
+- **`CISCO_CLIENT_ID`** — identifies the calling application. Not a secret.
+- **`CISCO_CLIENT_SECRET`** — authenticates it. Handled as a secret throughout: never
+  displayed, logged, or written anywhere but this file.
 
-`--config` walks through everything in one pass and **every prompt is skippable** — press
-Enter to leave a value alone. If you only ever use one mode, you never have to invent a
-credential for the other. Each mode checks only its own credentials at run time.
-
-Two details of the Cisco prompts worth knowing:
+**Every prompt is skippable** — press Enter to leave a value alone. Two details worth knowing:
 
 - The **client ID is shown as you type or paste it** (it identifies the application; it isn't
   a secret), while the **client secret is never displayed**. After you enter the secret the
@@ -388,9 +328,9 @@ Two details of the Cisco prompts worth knowing:
   If Cisco simply can't be reached — a proxy or connectivity problem — it says so plainly and
   offers to save them unverified, so an outage never blocks setup.
 
-Precedence for every setting is **environment variable → config file → built-in default**, so
-the same names in the environment still work for automation. On macOS/Linux the config file is
-created owner-only (`chmod 600`). Keep it private — it contains your keys.
+Precedence for every setting is **environment variable → config file**, so the same names in
+the environment still work for automation. On macOS/Linux the config file is created
+owner-only (`chmod 600`). Keep it private — it contains your client secret.
 
 ### Getting your Cisco PSIRT API credentials
 
@@ -400,15 +340,6 @@ created owner-only (`chmod 600`). Keep it private — it contains your keys.
 
 Each person uses **their own** credentials — don't share them.
 
-### Getting your FueliX API key
-
-1. Go to **<https://dev.fuelix.ai>** and log in.
-2. You should already have a **Default** project. Click its **`...`** menu, then **View**.
-3. Under **API keys**, a key should already be listed. **Copy** it.
-4. Paste it when `caia --config` asks for it.
-
-Each person uses **their own** key — don't share keys.
-
 ---
 
 ## Troubleshooting
@@ -416,34 +347,39 @@ Each person uses **their own** key — don't share keys.
 - **`caia: command not found`** — the tool's bin directory isn't on
   your PATH. Run `uv tool update-shell` (or restart your terminal), or check
   `uv tool list`.
-- **`No FueliX API key is configured`** — run `caia --config` to set
-  your key, or export `FUELIX_API_KEY`.
+- **`No Cisco API credentials are configured`** — run `caia --config` to set your client ID
+  and client secret, or export `CISCO_CLIENT_ID` and `CISCO_CLIENT_SECRET`.
 - **`No valid inventory .xlsx found`** — run the tool from the folder that holds your inventory
   `.xlsx` (sheet `FW_List`), or pass `--inventory PATH`.
 - **`--update` says uv wasn't found** — uv isn't on the tool's PATH. Re-run the
   `uv tool install … --from git+…` command from a shell where `uv` works.
-- **Everything comes back `Indeterminate`** — either the advisories are genuinely
-  config-dependent / FMC-only, or the tool couldn't reach `sec.cloudapps.cisco.com`. Run with
-  `--dry-run` to see what was downloaded without calling the AI.
-- **`FueliX API error` (4xx)** — check your API key is correct and that `FUELIX_MODEL` is a
-  model your org has enabled (in the FueliX Dev Portal, <https://dev.fuelix.ai>).
+- **Everything comes back `Needs review`** — the report says why for each row. Most often the
+  inventory's release strings or models don't match what Cisco publishes; fix those and re-run.
+- **`Cisco rejected the configured credentials`** — re-check them with `caia --config`; it
+  verifies them against Cisco and shows Cisco's own reason for a rejection.
+- **`Could not reach Cisco`** — check your connection or proxy. The tool needs
+  `apix.cisco.com` and `id.cisco.com`.
+- **`--api has been removed`** (or `--url`, `--dry-run`, `--keep-temp`, `--no-keep-temp`) —
+  these options were withdrawn in 4.0.0. Just run `caia`.
 
 ---
 
 ## Advanced / automation
 
-The analysis is fully flag-driven for scripting — supplying an input skips its prompt, and a
-fully-specified run has no prompts at all (no update offer, no confirmation):
+The check is fully flag-driven for scripting — supplying an input skips its prompt, and a
+non-interactive run has no prompts at all (no update offer, no confirmation):
 
 | Flag | Purpose |
 | ---- | ------- |
-| `--url <URL>` | supply the ERP/advisory URL instead of being prompted |
 | `--inventory <PATH>` | use a specific inventory file, bypassing folder discovery |
 | `--sheet <NAME>` | inventory sheet name (default `FW_List`) |
 | `--output-dir <DIR>` | where to write the report (default: `./output`) |
-| `--dry-run` | run everything **without** calling the AI (no API key needed) — handy to test setup |
-| `--no-keep-temp` | delete the downloaded CSAF files when finished |
 | `--no-update-check` | skip the start-of-run version check |
+| `--yes` | skip the uninstall confirmation |
+
+Exit codes are script-friendly: `0` success, `1` a declined confirmation, `2` an argument
+error (including a removed option), `3` a failed version lookup, `4` a failed update or
+uninstall, `130` interrupted.
 
 On startup the tool prints a splash banner. It is shown only on an interactive terminal, so
 piped or redirected output (e.g. `caia --version > file`) stays clean; set `CAIA_NO_BANNER=1`
@@ -460,23 +396,23 @@ to suppress it everywhere.
 
 | Module | Responsibility |
 | ------ | -------------- |
-| `cli.py` | single entry point; dispatches `--help`/`--version`/`--update`/`--uninstall`/`--config` and the run |
+| `cli.py` | single entry point; refuses removed options, then dispatches `--help`/`--version`/`--update`/`--uninstall`/`--config` and the run |
 | `analyzer.py` | run flow + interactive prompts (working-folder inventory + `output/`) |
-| `cisco.py` | fetch ERP/CSAF, discover advisories, extract sections + affected versions |
-| `inventory.py` | read the inventory, collapse it into distinct model/type/version combos |
-| `fuelix.py` | OpenAI-compatible FueliX client + per-advisory assessment |
-| `report.py` | write the styled Excel report |
+| `inventory.py` | read the inventory workbook into per-firewall records |
+| `psirt.py` | the only module that talks to Cisco's advisory API |
+| `matching.py` | pure verdict logic: release normalisation, model→platform mapping, verdicts |
+| `html_report.py` | render the self-contained HTML report |
 | `config.py` | per-user configuration (paths, precedence, `--config`) |
 | `version.py` | installed version, GitHub release discovery, uv-based update |
 | `ui.py` | terminal colors + prompts (no dependencies) |
 
 The version is single-sourced from the committed `VERSION` file into the package metadata and
-reported at runtime via `importlib.metadata`. To keep the AI prompt small and reliable, the
-inventory rows are collapsed into distinct `(model, type, version)` combos; the AI returns which
-combos are impacted and the tool expands them back into firewall names.
+reported at runtime via `importlib.metadata`. Devices sharing a product family, hardware
+platform and software release collapse into one question to Cisco, so a large inventory costs
+far fewer requests than it has rows.
 
 **Handing it to teammates:** point them at the install command above. Each teammate supplies
-their own API key (`--config`) and inventory.
+their own Cisco credentials (`--config`) and inventory.
 
 **Local development:** install from a checkout with `uv tool install --from . caia-cli --force`, and run the tests with `python -m unittest discover -s tests`. See `CONTRIBUTING.md` for the release process.
 

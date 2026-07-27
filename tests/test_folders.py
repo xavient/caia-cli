@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """
-Tests for working-folder inventory discovery/selection and report output
-(analyzer.resolve_inventory, analyzer.default_output_dir, analyzer.ensure_dirs,
-report.write_report).
+Tests for working-folder inventory discovery/selection and output-folder handling
+(analyzer.resolve_inventory, analyzer.default_output_dir, analyzer.ensure_dirs).
 
 Uses the standard-library `unittest` framework (no third-party test dependency, per the
 project's minimal-dependencies principle). Run with:
@@ -23,7 +22,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from caia import analyzer, ui  # noqa: E402
-from caia import report  # noqa: E402
 
 
 def _make_inventory(path, rows=1):
@@ -133,23 +131,6 @@ class OutputDirTests(unittest.TestCase):
             analyzer.ensure_dirs(out_dir)
             self.assertTrue(out_dir.is_dir())
             analyzer.ensure_dirs(out_dir)  # idempotent
-
-
-class WriteReportTests(unittest.TestCase):
-    def test_reports_accumulate_without_overwrite(self):
-        """Two writes produce two distinct files in the output dir; none overwritten."""
-        with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp) / "output"  # does not exist yet -> must be created
-            rows = [("cisco-sa-x", "desc", "Indeterminate")]
-
-            p1 = report.write_report(rows, str(out_dir))
-            p2 = report.write_report(rows, str(out_dir))
-
-            self.assertTrue(Path(p1).exists())
-            self.assertTrue(Path(p2).exists())
-            self.assertNotEqual(p1, p2)
-            xlsx = sorted(out_dir.glob("analysis_output_*.xlsx"))
-            self.assertEqual(len(xlsx), 2)
 
 
 if __name__ == "__main__":

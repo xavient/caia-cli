@@ -22,7 +22,7 @@ from caia import ui  # noqa: E402
 class BannerContentTests(unittest.TestCase):
     def test_text_contains_name_and_telus_slogan(self):
         text = ui.banner_text()
-        self.assertIn("Cisco Advisory Impact Agent", text)
+        self.assertIn("Cisco Advisory Impact Analyzer", text)
         self.assertIn("TELUS Digital", text)
         self.assertIn("█", text)  # the block-letter wordmark rendered
 

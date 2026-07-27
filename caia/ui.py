@@ -168,8 +168,8 @@ _GLYPHS = {
 # 256-colour gradient painted across the four letters (green → teal → blue → purple).
 _GRADIENT = [46, 44, 39, 129]
 _WORDMARK = "CAIA"
-_NAME = "Cisco Advisory Impact Agent"
-_SLOGAN = "Agentic firewall impact analysis for Cisco security advisories · TELUS Digital"
+_NAME = "Cisco Advisory Impact Analyzer"
+_SLOGAN = "Fleet-wide firewall impact analysis, straight from Cisco · TELUS Digital"
 
 
 def _c256(code, text):
