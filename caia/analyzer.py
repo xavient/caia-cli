@@ -7,9 +7,13 @@ device's product family, hardware platform and software release are put to Cisco
 PSIRT advisory API — the same data behind Cisco's public Software Checker — and the
 answer is reported directly. Writes one timestamped, self-contained HTML report.
 
-This module holds the run flow; the command-line entry point is `caia.cli`. Inputs are
-read from, and the report is written to, the current working folder (an `output/`
-subfolder), so the tool works from any folder once installed.
+This module holds the *terminal* run flow: credential resolution, inventory discovery and
+its prompts, progress output, and writing the report into the current working folder (an
+`output/` subfolder), so the tool works from any folder once installed. The command-line
+entry point is `caia.cli`.
+
+The assessment itself lives in `caia.assessment` and is shared with any other consumer of
+this package, so a verdict cannot differ between the terminal and anything else.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from caia import config, html_report, matching, psirt
+from caia import assessment, config, html_report, matching, psirt
 from caia import inventory as inv
 from caia import ui
 
@@ -138,36 +142,6 @@ def _resolve_cisco_credentials():
     return client_id, client_secret
 
 
-def _families_in(inventory):
-    """Distinct lower-cased product families present in the inventory."""
-    seen = []
-    for device in inventory:
-        family = str(device.get("family") or "").strip().lower()
-        if family and family not in seen:
-            seen.append(family)
-    return seen
-
-
-def _load_catalogues(client, families):
-    """Fetch the platform and release catalogues Cisco publishes, per family.
-
-    Only families Cisco can answer about are fetched; anything else is resolved locally to
-    Needs review, so an inventory containing switches does not fail the run.
-    """
-    catalogues = matching.Catalogues()
-    for family in families:
-        if not matching.family_supported(family):
-            continue
-        catalogues.add_platforms(family, client.get_platforms(family))
-        catalogues.add_releases(family, client.get_os_data(family))
-    return catalogues
-
-
-def _describe_check(check):
-    os_type, alias, release = check
-    return f"{os_type}/{alias or '-'}/{release}"
-
-
 def run(args):
     """Assess the whole inventory against Cisco's published advisory data.
 
@@ -196,8 +170,21 @@ def run(args):
     client = psirt.Client(client_id, client_secret)
     ui.plain()
     ui.system("Fetching Cisco platform and release catalogues ...")
+
+    def report_plan(check_count, unresolved_count):
+        ui.ok(f"{len(inventory)} firewalls collapse to {ui.bold(str(check_count))} distinct "
+              f"checks.")
+        if unresolved_count:
+            ui.info(f"{unresolved_count} firewall(s) need review before Cisco can be asked.")
+
+    def report_progress(index, total, check):
+        ui.plain(ui.dim(f"  [{index}/{total}] {assessment.describe_check(check)}"))
+
+    # Only the catalogue fetch can raise here; a failure once they are in hand comes back
+    # as `partial_cause` so the answers already obtained survive (assessment.analyze).
     try:
-        catalogues = _load_catalogues(client, _families_in(inventory))
+        devices, partial_cause = assessment.analyze(
+            inventory, client, on_plan=report_plan, on_progress=report_progress)
     except psirt.PsirtAuthError as e:
         die(f"Cisco rejected the configured credentials: {e}",
             hint="Re-check them with 'caia --config'.")
@@ -205,16 +192,7 @@ def run(args):
         die(f"Could not reach Cisco: {e}",
             hint="Check your connection or proxy and try again.")
 
-    checks, unresolved = matching.build_checks(inventory, catalogues)
-    ui.ok(f"{len(inventory)} firewalls collapse to {ui.bold(str(len(checks)))} distinct "
-          f"checks.")
-    if unresolved:
-        ui.info(f"{len(unresolved)} firewall(s) need review before Cisco can be asked.")
-
-    results, partial_cause = _run_checks(client, checks)
-
     # 4. Verdicts.
-    devices = _assemble_devices(inventory, catalogues, checks, unresolved, results)
     summary = _build_summary(inv_path, devices, partial_cause)
     _print_verdict_tally(summary)
 
@@ -228,57 +206,6 @@ def run(args):
     ui.plain()
     ui.ok("Wrote " + ui.bold(str(out)))
     return 0
-
-
-def _run_checks(client, checks):
-    """Ask Cisco once per check. Returns ({check: (outcome, advisories)}, partial_cause).
-
-    A failure part-way through stops further requests but keeps every answer already
-    obtained: the remaining devices become Needs review and the report is flagged partial
-    rather than the run being thrown away (FR-016).
-    """
-    results = {}
-    total = len(checks)
-    for index, check in enumerate(checks, 1):
-        ui.plain(ui.dim(f"  [{index}/{total}] {_describe_check(check)}"))
-        os_type, alias, release = check
-        try:
-            outcome, advisories = client.get_advisories(os_type, release, alias)
-        except psirt.PsirtAuthError as e:
-            return results, f"Cisco rejected the access token part-way through: {e}"
-        except psirt.PsirtUnreachableError as e:
-            return results, f"Cisco became unreachable part-way through: {e}"
-        results[check] = (outcome, advisories)
-    return results, None
-
-
-def _assemble_devices(inventory, catalogues, checks, unresolved, results):
-    """Attach a verdict, reason and advisories to every inventory row."""
-    reasons = {id(device): reason for device, reason in unresolved}
-    by_device = {}
-    for check, members in checks.items():
-        outcome, advisories = results.get(check, (None, None))
-        for device in members:
-            by_device[id(device)] = (check, outcome, advisories)
-
-    devices = []
-    for device in inventory:
-        entry = dict(device)
-        reason = reasons.get(id(device))
-        if reason is not None:
-            entry["verdict"] = matching.NEEDS_REVIEW
-            entry["reason"] = reason
-            entry["advisories"] = []
-        else:
-            check, outcome, advisories = by_device.get(id(device), (None, None, None))
-            verdict, reason = matching.verdict_from_outcome(
-                check, catalogues, outcome, advisories,
-                raw_release=device.get("version"))
-            entry["verdict"] = verdict
-            entry["reason"] = reason
-            entry["advisories"] = list(advisories or []) if verdict == matching.IMPACTED else []
-        devices.append(entry)
-    return devices
 
 
 def _build_summary(inv_path, devices, partial_cause):

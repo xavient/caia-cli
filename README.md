@@ -394,17 +394,28 @@ to suppress it everywhere.
 
 **Package layout** (`caia/`)
 
-| Module | Responsibility |
-| ------ | -------------- |
-| `cli.py` | single entry point; refuses removed options, then dispatches `--help`/`--version`/`--update`/`--uninstall`/`--config` and the run |
-| `analyzer.py` | run flow + interactive prompts (working-folder inventory + `output/`) |
-| `inventory.py` | read the inventory workbook into per-firewall records |
-| `psirt.py` | the only module that talks to Cisco's advisory API |
-| `matching.py` | pure verdict logic: release normalisation, model→platform mapping, verdicts |
-| `html_report.py` | render the self-contained HTML report |
-| `config.py` | per-user configuration (paths, precedence, `--config`) |
-| `version.py` | installed version, GitHub release discovery, uv-based update |
-| `ui.py` | terminal colors + prompts (no dependencies) |
+| Module | Responsibility | Shared surface |
+| ------ | -------------- | -------------- |
+| `assessment.py` | the assessment itself — `analyze()`, with no user interface attached | ✅ |
+| `matching.py` | pure verdict logic: release normalisation, model→platform mapping, verdicts | ✅ |
+| `psirt.py` | the only module that talks to Cisco's advisory API | ✅ |
+| `inventory.py` | read the inventory workbook into per-firewall records | ✅ |
+| `cli.py` | single entry point; refuses removed options, then dispatches `--help`/`--version`/`--update`/`--uninstall`/`--config` and the run | |
+| `analyzer.py` | terminal run flow + interactive prompts (working-folder inventory + `output/`) | |
+| `html_report.py` | render the self-contained HTML report | |
+| `config.py` | per-user configuration (paths, precedence, `--config`) | |
+| `version.py` | installed version, GitHub release discovery, uv-based update | |
+| `ui.py` | terminal colors + prompts (no dependencies) | |
+
+**Shared surface.** The four modules marked above are the ones a consumer other than this
+CLI is expected to import; the rest are the terminal program built on top of them. The
+entry point is `assessment.analyze(inventory, client)` — it takes a list of per-device
+dicts (whatever produced them) plus a `psirt.Client` the caller owns, prints nothing,
+writes nothing, and never exits the process. `analyzer.run()` is one caller of it; the
+terminal output you see is supplied by the `on_plan` and `on_progress` callbacks it passes
+in. The split exists so that a second consumer cannot drift from this tool's verdicts:
+the rules that read Cisco's data live in one place, and anything that reimplements them
+reimplements the safety property in Constitution IV.
 
 The version is single-sourced from the committed `VERSION` file into the package metadata and
 reported at runtime via `importlib.metadata`. Devices sharing a product family, hardware

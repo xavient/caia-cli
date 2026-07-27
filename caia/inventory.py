@@ -9,12 +9,13 @@ collapsed into one question to Cisco later, in `matching.build_checks`.
 
 from __future__ import annotations
 
-import sys
-
 try:
     import openpyxl
-except ImportError:  # pragma: no cover
-    sys.exit("openpyxl is required. Reinstall the tool with uv.")
+except ImportError as exc:  # pragma: no cover - only a broken install reaches this
+    # Raised, not exited: this module is imported by consumers other than the command-line
+    # program, and a library must never terminate its host process on import.
+    raise ImportError("openpyxl is required to read an inventory workbook. "
+                      "Reinstall the tool with uv.") from exc
 
 
 class InventoryError(Exception):
