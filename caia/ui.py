@@ -169,7 +169,7 @@ _GLYPHS = {
 _GRADIENT = [46, 44, 39, 129]
 _WORDMARK = "CAIA"
 _NAME = "Cisco Advisory Impact Analyzer"
-_SLOGAN = "Fleet-wide firewall impact analysis, straight from Cisco · TELUS Digital"
+_SLOGAN = "Check a Cisco advisory bundle against your firewall inventory · TELUS Digital"
 
 
 def _c256(code, text):

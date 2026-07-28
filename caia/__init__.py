@@ -1,4 +1,4 @@
-"""Cisco Advisory Impact Analyzer — fleet-wide firewall impact analysis, straight from Cisco.
+"""Cisco Advisory Impact Analyzer — check a Cisco advisory bundle against your inventory.
 
 Distributed as a uv tool; the on-PATH command is `caia`
 (entry point: :func:`caia.cli.main`).

@@ -88,8 +88,9 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     ap = _Parser(
         prog="caia",
-        description="Checks every firewall in your inventory against Cisco's published "
-                    "advisory data, and writes an HTML impact report.",
+        description="Checks a Cisco advisory bundle (ERP) against your firewall "
+                    "inventory and writes an HTML impact report naming the devices "
+                    "and software releases it impacts.",
     )
     # Mode flags (handled in precedence order; not combined).
     ap.add_argument("--version", action="store_true",
