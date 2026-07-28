@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "caia-cli"
-description = "Fleet-wide firewall impact analysis, straight from Cisco"
+description = "Check a Cisco advisory bundle against your firewall inventory"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"

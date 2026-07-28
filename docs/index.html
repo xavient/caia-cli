@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Cisco Advisory Impact Analyzer</title>
-<meta name="description" content="Know which of your Cisco firewalls Cisco lists as vulnerable. One command against your inventory, one HTML impact report." />
+<meta name="description" content="Give it a Cisco advisory bundle and it tells you which of your firewalls and software releases Cisco lists as impacted, with the release that fixes each." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2322d3ee' d='M12 1 3 5v6c0 5 3.8 9.7 9 11 5.2-1.3 9-6 9-11V5l-9-4Z'/%3E%3Cpath fill='%23071018' d='m11 15-2.5-2.5 1.4-1.4L11 12.2l3.1-3.1 1.4 1.4L11 15Z'/%3E%3C/svg%3E" />
 <style>
   :root {
@@ -241,12 +241,14 @@
   <section class="hero">
     <span class="eyebrow"><span class="dot"></span> TELUS Digital · Security Tooling</span>
     <h1>Cisco Advisory Impact Analyzer</h1>
-    <p class="tagline">Fleet-wide firewall impact analysis, straight from Cisco.</p>
+    <p class="tagline">Check a Cisco advisory bundle against your firewall inventory.</p>
     <p class="lede">
-      Run one command in the folder holding your inventory. It checks your <b>whole fleet</b>
-      against Cisco's published advisory data — device by device, on each firewall's exact
-      hardware model and software release — and writes a self-contained HTML report that names
-      the release fixing each finding. Every verdict comes from Cisco; nothing is inferred.
+      Cisco publishes firewall vulnerabilities in <b>bundles</b> — an Event Response page listing
+      every advisory released that day. Paste the link to one and this tool checks every advisory
+      in it against your inventory, device by device, on each firewall's exact hardware model and
+      software release. You get a self-contained HTML report naming which of your devices and
+      releases that publication impacts, and the release that fixes each. Every verdict comes
+      from Cisco; nothing is inferred, and a firewall it could not check is never reported as safe.
     </p>
     <div class="cta">
       <a class="btn btn-primary" href="#prereqs">
@@ -262,8 +264,8 @@
     <div class="grid3">
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <h3>Checks your whole fleet</h3>
-        <p>One command. Every firewall in your inventory is checked, not just the ones someone thought to look at &mdash; or scope it to one Cisco advisory bundle and get a row per advisory.</p>
+        <h3>One bundle, every firewall</h3>
+        <p>Paste the Event Response link and every firewall in your inventory is checked against every advisory in that publication &mdash; not just the devices someone thought to look at.</p>
       </div>
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.4 3.4 8.5 8 9 4.6-.5 8-4.6 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -286,7 +288,7 @@
         <li><b>Git</b> — <span>uv uses it to fetch the tool from GitHub. Not sure if you have it? <a href="#get-uv">Check &amp; install it below</a>.</span></li>
         <li><b>Cisco PSIRT API credentials</b> — <span>a client ID and secret from <a href="https://developer.cisco.com/psirt/">developer.cisco.com/psirt</a>, one per person (see “Get your credentials” below).</span></li>
         <li><b>Your firewall inventory</b> — <span>an Excel <code>.xlsx</code> (sheet <code>FW_List</code>) in the folder you run from.</span></li>
-        <li><b>Internet access</b> — <span>to <code>apix.cisco.com</code> and <code>id.cisco.com</code>.</span></li>
+        <li><b>Internet access</b> — <span>to <code>apix.cisco.com</code>, <code>id.cisco.com</code> and <code>sec.cloudapps.cisco.com</code>.</span></li>
       </ul>
 
       <p class="osnote" id="get-uv"><b>Get uv &amp; Git</b> — both are needed before you install the tool. First check whether each is already installed, and install only what's missing. Pick your operating system:</p>
