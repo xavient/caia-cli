@@ -91,8 +91,8 @@ Not checklist items, but recorded here so the plan's Constitution Check cannot m
 - Fetching a bundle page adds `sec.cloudapps.cisco.com` as an endpoint the analyzer itself
   contacts. Technology & Data Constraints designate that a reviewed change, requiring a
   constitution amendment **before implementation** — the same gate spec 006 passed through for
-  the advisory API hosts. Precedent for the mechanism:
-  `chore/constitution-headless-shared-surface` → constitution 3.1.0.
+  the advisory API hosts. **Resolved**: amendment applied 2026-07-28, constitution 3.1.0 → 3.2.0,
+  on this feature branch as specs 006 (`cb6938a`) and 007 (`e043d41`) both did.
 - Principle IV is the binding constraint on the report layout: FR-024 through FR-028 exist
   because a device whose assessment is undetermined has no advisory list at all, so it can
   neither be asserted as impacted nor excluded as clean.

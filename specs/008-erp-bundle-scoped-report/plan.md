@@ -70,9 +70,9 @@ beyond `specs/`.
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Evaluated against the Cisco Advisory Impact Analyzer Constitution **v3.1.0**. One gate is
-**conditional** on an amendment that has not yet been applied — see
-[Constitution amendment (required)](#constitution-amendment-required).
+Evaluated against the Cisco Advisory Impact Analyzer Constitution **v3.2.0**, which was amended as a
+prerequisite of this feature (see [Constitution amendment (applied)](#constitution-amendment-applied)
+below). All gates now pass unconditionally.
 
 - **I. Standard-Library-First & Minimal Dependencies** — PASS. No new runtime dependency. The bundle
   page is fetched with `urllib` and parsed with `html.parser`, both standard library. A third-party
@@ -131,8 +131,7 @@ Evaluated against the Cisco Advisory Impact Analyzer Constitution **v3.1.0**. On
   (research Decision 7). Principle VI names its four modules explicitly, so extending the surface is
   an amendment, not an implementation detail.
 
-- **Technology & Data Constraints** — **CONDITIONAL** → PASS once the amendment is applied. Two
-  clauses are implicated:
+- **Technology & Data Constraints** — PASS (as amended). Two clauses were implicated:
   - *Networking*: the analyzer today contacts only `apix.cisco.com` and `id.cisco.com`, and the
     constraint states that "adding any further external endpoint the analyzer itself contacts remains
     a reviewed change". `sec.cloudapps.cisco.com` is such an endpoint. The review is this section;
@@ -156,34 +155,45 @@ Evaluated against the Cisco Advisory Impact Analyzer Constitution **v3.1.0**. On
   moves to 4.2.0 — MINOR, because the shared surface gains and nothing incompatible changes (research
   Decision 8). Work proceeds on `008-erp-bundle-scoped-report` off `main` and merges via pull request.
 
-### Constitution amendment (required)
+### Constitution amendment (applied)
 
-**Not yet applied.** One edit to `.specify/memory/constitution.md`, bumping **3.1.0 → 3.2.0**
-(MINOR: materially expanded guidance and an extended surface list, with no principle removed or
-redefined), with a Sync Impact Report and `Last Amended` set to the merge date. Three clauses:
+Applied on this branch as one edit to `.specify/memory/constitution.md`, bumping **3.1.0 → 3.2.0**
+(MINOR: a new constraint bullet plus materially expanded guidance and an extended surface list, with
+no principle removed or redefined and no existing permission widened), with a Sync Impact Report and
+`Last Amended` set to 2026-07-28. Four changes:
 
-1. **Networking** — add `sec.cloudapps.cisco.com` as an endpoint the analyzer itself contacts, scoped
-   to resolving a bundle to its advisory identifiers and the bundle's own identity, and record that
-   the request is unauthenticated and carries no inventory-derived data.
-2. **Source of truth** — state the scope-selector boundary: a published bundle page MAY supply which
-   advisories are in scope and the bundle's own identity, and MUST NOT supply any advisory fact.
-   This keeps "no scraped or cached-as-authoritative alternatives" substantively true rather than
-   merely technically survived.
-3. **Principle VI** — extend the named shared surface from four modules to six, adding `erp` and
-   `bundle`, and mirror the addition in the Technology & Data Constraints "Consumers" bullet.
+1. **Networking** — `sec.cloudapps.cisco.com` admitted as an endpoint the analyzer itself contacts,
+   scoped to resolving a bundle to its advisory identifiers and the bundle's own identity. The
+   request is explicitly unauthenticated and forbidden from carrying **any** inventory-derived
+   data — a stricter bound than the advisory API's, which may carry the derived
+   family/platform/release triple.
+2. **Scope selectors** — a **new** constraint bullet, rather than a relaxation of "No scraped or
+   cached-as-authoritative alternatives". It grants a narrow, enumerated permission: a bundle page
+   MAY supply which advisories are in scope and the bundle's own identity, and MUST NOT supply any
+   advisory fact — title, severity, score, CVE, affected product, fixing release, or an advisory's
+   publication date, every one of which the page actually displays. Disagreement between page and
+   API resolves in the API's favour without exception, and a page yielding no advisory is an error
+   rather than an empty scope, because an empty result rendered as a report reads as an all-clear.
+   This *narrows* the tool's latitude while unblocking the feature.
+3. **Principle VI** — shared surface extended from four modules to six, adding `erp` and `bundle`;
+   `bundle_report` added to the terminal-side list beside `html_report`; and the surface's public
+   contract extended to name bundle resolution and covered-family derivation.
+4. **Consumers** — the released interface now enumerates all six modules.
 
-Precedent is exact. Spec 006 amended 2.1.0 → 2.2.0 to admit `apix.cisco.com` and `id.cisco.com` as a
-prerequisite of that feature; the mechanism for a standalone governance change is
-`chore/constitution-headless-shared-surface` → 3.1.0 (commit `73de536`).
+Precedent is exact, and it is the feature-branch pattern: spec 006 amended 2.1.0 → 2.2.0 to admit
+`apix.cisco.com` and `id.cisco.com` in commit `cb6938a` — *"plan and design artifacts; amend
+constitution to 2.2.0"* — on its own feature branch, reaching `main` through that feature's pull
+request (#9). Spec 007 did the same in `e043d41` (#12). The one standalone constitution commit,
+`73de536` (#15), was a **retroactive** amendment documenting Principle VI after product 4.1.0 had
+already shipped, so it is not the precedent for a feature-driven change.
 
-**Sequencing**: the amendment is a **blocking prerequisite** of the first implementation task, and is
-best carried as its own `chore/` branch and pull request so the governance change is reviewed on its
-own merits. Until it merges, an implementation that contacts the page would violate the very
-constraint that designates the change reviewable.
+**Sequencing**: applied before the first implementation task, on this branch, and it reaches `main`
+in this feature's pull request. Reviewing the governance change alongside the code it authorises is
+what the two prior features did, and it keeps the amendment's justification in front of the reviewer
+rather than in a separate PR they may have approved weeks earlier.
 
-**Result (pre-Phase 0)**: CONDITIONAL PASS. Every principle passes; the Technology & Data Constraints
-gate and Principle VI's module list both depend on the amendment above, which is scoped, precedented,
-and carried as a prerequisite task. No principle is violated and Complexity Tracking is empty.
+**Result (pre-Phase 0)**: PASS. The amendment has been applied, so no gate is conditional and no
+principle is violated. Complexity Tracking is empty.
 
 **Re-check (post-Phase 1 design)**: PASS, with three design decisions strengthening the gates rather
 than weakening them.
@@ -203,9 +213,9 @@ than weakening them.
    needs no new reasoning. Putting the filter in `matching.py` was considered and rejected to avoid
    blurring a currently-crisp per-device boundary with per-advisory aggregation.
 
-The amendment remains the single outstanding prerequisite; the other gate obligations (tests for the
-new logic, the README shared-surface table, mirrored README/`docs/index.html` updates, the `VERSION`
-bump) are ordinary tasks. Complexity Tracking remains empty.
+With the amendment applied there are no outstanding prerequisites; the remaining gate obligations
+(tests for the new logic, the README shared-surface table, mirrored README/`docs/index.html` updates,
+the `VERSION` bump) are ordinary tasks. Complexity Tracking remains empty.
 
 ## Project Structure
 
@@ -258,7 +268,7 @@ tests/
 README.md                   # MODIFIED · bundle flow + shared-surface table (6 modules)
 docs/index.html             # MODIFIED · mirrored, per the Documentation gate
 VERSION                     # MODIFIED · 4.1.0 → 4.2.0
-.specify/memory/constitution.md  # MODIFIED · 3.1.0 → 3.2.0 (prerequisite, own PR)
+.specify/memory/constitution.md  # MODIFIED · 3.1.0 → 3.2.0 (applied — Phase 0 prerequisite)
 ```
 
 **Structure Decision**: Single-project CLI, unchanged. The three new modules take the three roles the

@@ -237,10 +237,10 @@ MAJOR would be correct only if the bundle layout replaced the whole-fleet report
 
 ---
 
-## Decision 9 — Constitution amendment 3.1.0 → 3.2.0 (MINOR), required before implementation
+## Decision 9 — Constitution amendment 3.1.0 → 3.2.0 (MINOR), applied before implementation
 
 **Decision**: Amend `.specify/memory/constitution.md` in one edit before any implementation task
-begins. Three clauses:
+begins. **Applied on this branch on 2026-07-28.** Three clauses:
 
 1. **Networking** — add `sec.cloudapps.cisco.com` as an endpoint the analyzer itself contacts,
    scoped to resolving a bundle to its advisory identifiers and the bundle's own identity, and
@@ -257,15 +257,22 @@ endpoint the analyzer itself contacts remains a reviewed change", and Principle 
 modules explicitly, so adding to the surface is an amendment rather than an implementation detail.
 A new section and materially expanded guidance with no principle removed or redefined is MINOR.
 
-The precedent is exact: spec 006 amended 2.1.0 → 2.2.0 to admit `apix.cisco.com` and
-`id.cisco.com`, and the mechanism for a standalone governance change is
-`chore/constitution-headless-shared-surface` → 3.1.0 (commit `73de536`).
+The precedent is exact, and it is the **feature-branch** pattern: spec 006 amended 2.1.0 → 2.2.0 to
+admit `apix.cisco.com` and `id.cisco.com` in commit `cb6938a` — *"plan and design artifacts; amend
+constitution to 2.2.0"* — on its own feature branch, reaching `main` via that feature's pull request
+(#9). Spec 007 did the same in `e043d41` (#12). The one standalone constitution commit, `73de536`
+(#15), was a **retroactive** amendment documenting Principle VI after product 4.1.0 had already
+shipped, and is therefore not the precedent for a feature-driven change.
 
 **Alternatives considered**:
 - *Route the bundle fetch through something already permitted* — nothing permitted serves the page;
   the API returns 404 for bundles (Decision 3). Not available.
 - *Amend after implementation* — the constitution designates it a **reviewed** change, so the review
-  precedes the work. Carried as a blocking prerequisite task.
+  precedes the work. Done as Phase 0, before any implementation task.
+- *Amend on a standalone `chore/` branch* — considered, and rejected once the history was checked:
+  both prior feature-driven amendments travelled in their feature's own pull request, which keeps the
+  amendment's justification in front of the reviewer alongside the code it authorises rather than in a
+  separate PR approved earlier and in isolation.
 - *Treat the page as a "source of truth" alongside the API* — would weaken Principle IV by admitting
   a scraped authority. Rejected in favour of the narrower scope-selector clause, which grants
   exactly what the feature needs and nothing more.

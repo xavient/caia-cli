@@ -17,9 +17,9 @@ generation", requires that analysis-flow changes "be covered by tests that run w
 and no network access", and separately requires the shared surface's headless property to be tested.
 This feature adds verdict-adjacent logic and two shared-surface modules, so all three clauses apply.
 
-**Constitution amendment**: **NOT yet applied** — unlike spec 006, where it was already done before
-tasks were generated. It is therefore **Phase 0 below**, and it blocks every implementation task.
-It lands on its own `chore/` branch against `main`, **not** on this feature branch.
+**Constitution amendment**: **applied** (3.1.0 → 3.2.0) on this branch, matching the precedent of
+spec 006 (`cb6938a`) and spec 007 (`e043d41`), where each feature's amendment travelled in that
+feature's own pull request. Phase 0 below is complete; implementation may begin.
 
 **Organization**: Tasks are grouped by user story so each story can be implemented and tested
 independently.
@@ -36,20 +36,25 @@ Single project. Package at `caia/`, tests at `tests/`, both at the repository ro
 
 ---
 
-## Phase 0: Constitution Amendment (Blocking Prerequisite — separate branch and PR)
+## Phase 0: Constitution Amendment (Blocking Prerequisite) ✅ COMPLETE
 
-**Purpose**: The constitution designates a new external endpoint a *reviewed* change, and names its
-shared surface's four modules explicitly. Both must change before any code contacts a bundle page.
+**Purpose**: The constitution designated a new external endpoint a *reviewed* change, and named its
+shared surface's four modules explicitly. Both had to change before any code could contact a bundle
+page.
 
-**⚠️ This phase does not happen on `008-erp-bundle-scoped-report`.** Governance changes are reviewed
-on their own merits, following the precedent of `chore/constitution-headless-shared-surface` →
-commit `73de536`. Until it merges to `main`, an implementation that fetches a bundle page violates
-the very constraint that made the change reviewable.
+Applied on this branch, per the precedent of spec 006 (`cb6938a`, "plan and design artifacts; amend
+constitution to 2.2.0") and spec 007 (`e043d41`) — in both cases the amendment travelled in the
+feature's own pull request rather than a standalone one. The one standalone constitution commit,
+`73de536`, was a *retroactive* amendment documenting Principle VI after product 4.1.0 had shipped,
+so it is not the precedent for a feature-driven change.
 
-- [ ] T001 On a new `chore/constitution-erp-endpoint` branch off `main`, amend `.specify/memory/constitution.md` in one edit, bumping **3.1.0 → 3.2.0** (MINOR) with a Sync Impact Report and `Last Amended` set to the merge date. Three clauses, per [research Decision 9](./research.md): (a) **Networking** — add `sec.cloudapps.cisco.com` as an endpoint the analyzer itself contacts, scoped to resolving a bundle to its advisory identifiers and the bundle's own identity, recording that the request is unauthenticated and carries no inventory-derived data; (b) **Source of truth** — state the scope-selector boundary, that a published bundle page MAY supply which advisories are in scope and the bundle's own identity and MUST NOT supply any advisory fact, which is what keeps "no scraped or cached-as-authoritative alternatives" substantively true; (c) **Principle VI** — extend the named shared surface from four modules to six, adding `erp` and `bundle`, mirrored in the Technology & Data Constraints "Consumers" bullet.
-- [ ] T002 Open and merge the pull request carrying T001's `.specify/memory/constitution.md` edit into `main`, then bring `main` into `008-erp-bundle-scoped-report` so the feature branch builds on the amended constitution. Confirm the amendment's Sync Impact Report lists template alignment, as prior amendments do.
+- [X] T001 Amend `.specify/memory/constitution.md`, bumping **3.1.0 → 3.2.0** (MINOR) with a Sync Impact Report and `Last Amended` set to 2026-07-28. Four changes, per [research Decision 9](./research.md): (a) **Networking** — `sec.cloudapps.cisco.com` admitted as an endpoint the analyzer itself contacts, scoped to resolving a bundle to its advisory identifiers and the bundle's own identity, with the request explicitly unauthenticated and forbidden from carrying **any** inventory-derived data — a stricter bound than the advisory API's, which may carry the derived family/platform/release triple; (b) **Scope selectors** — a new constraint bullet granting a narrow, enumerated permission rather than relaxing "No scraped or cached-as-authoritative alternatives": a bundle page MAY supply which advisories are in scope and the bundle's own identity, and MUST NOT supply any advisory fact, with each forbidden field named, disagreement resolved in the API's favour, and a page yielding no advisory treated as an error rather than an empty scope; (c) **Principle VI** — shared surface extended from four modules to six, adding `erp` and `bundle`, with `bundle_report` added to the terminal-side list and the public contract extended to name bundle resolution and covered-family derivation; (d) **Consumers** — the released interface now enumerates all six modules.
+- [X] T002 Verify the amendment's internal consistency in `.specify/memory/constitution.md`: version footer reads 3.2.0, the Sync Impact Report records the rationale and template alignment as prior amendments do, the superseded 3.1.0 report is retained for history, and no stale four-module reference to the shared surface remains anywhere in the document.
 
-**Checkpoint**: The constitution permits the endpoint and names the six-module surface. Implementation may begin.
+**Checkpoint**: ✅ The constitution permits the endpoint and names the six-module surface. Implementation may begin.
+
+> The README and `docs/index.html` shared-surface updates the Documentation gate requires are **not**
+> amendment debt — they are tasks T051 and T052, due in this same pull request alongside the code.
 
 ---
 
@@ -218,8 +223,8 @@ impacted products with fixing releases, and marked undetermined products.
 
 ### Phase Dependencies
 
-- **Phase 0 (Constitution amendment)**: no dependencies, and **blocks everything**. Happens on its own `chore/` branch against `main`, not on this feature branch.
-- **Phase 1 (Setup)**: depends on Phase 0 merging.
+- **Phase 0 (Constitution amendment)**: no dependencies, and **blocks everything**. ✅ Complete — applied on this branch, and reaches `main` in this feature's pull request.
+- **Phase 1 (Setup)**: depends on Phase 0. ✅ Unblocked.
 - **Phase 2 (Foundational)**: depends on Phase 1 — **blocks all user stories**.
 - **Phases 3–7 (User Stories)**: all depend on Phase 2. US1 is the MVP; US2–US5 may then proceed in parallel or in priority order.
 - **Phase 8 (Polish)**: depends on all desired user stories being complete.
@@ -268,7 +273,7 @@ Task: "headless-property tests for both new modules (T024)"
 
 ### MVP First (User Story 1 only)
 
-1. Phase 0 — amend the constitution, merge to `main`, bring into this branch. **Nothing starts before this.**
+1. Phase 0 — amend the constitution. ✅ **Done**; it was the gate on everything below.
 2. Phase 1 — green baseline and the offline fixtures.
 3. Phase 2 — `erp.py` and `bundle.py`, both tested and headless. **Blocks everything.**
 4. Phase 3 — User Story 1.

@@ -1,6 +1,75 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.1.0 → 3.2.0
+Rationale: Enacted as a prerequisite of spec 008 (bundle-scoped impact reporting), which scopes a
+           run to a Cisco Event Response bundle and reports one row per advisory in it. Cisco
+           publishes no API equivalent of a bundle — a request for one returns HTTP 404 — so a
+           bundle's membership can only be learned from its published page. That made two existing
+           constraints block the feature and one principle's text go stale.
+
+           The Networking constraint permitted only `apix.cisco.com` and `id.cisco.com` and stated
+           that "adding any further external endpoint the analyzer itself contacts remains a reviewed
+           change"; `sec.cloudapps.cisco.com` is now admitted, with the request explicitly
+           unauthenticated and forbidden from carrying any inventory-derived data — a stricter bound
+           than the advisory API's, which may carry the derived family/platform/release triple.
+
+           The Source of truth constraint ended "No scraped or cached-as-authoritative alternatives."
+           Reading a published page could be argued to survive that on a technicality, which is
+           exactly the kind of reasoning a governance document should foreclose. Rather than relax
+           the prohibition, a new Scope selectors bullet grants a narrow, enumerated permission: a
+           bundle page may supply *which* advisories are in scope and the bundle's own identity, and
+           is forbidden from supplying any advisory fact — title, severity, score, CVE, affected
+           product, fixing release, or an advisory's publication date — every one of which the page
+           actually displays. Disagreement resolves in the API's favour without exception, and a page
+           yielding no advisory is an error rather than an empty scope, because an empty result
+           rendered as a report reads as an all-clear. This narrows the tool's latitude while
+           unblocking the feature.
+
+           Principle VI named its shared surface as four modules. Spec 008 adds two — `erp` (bundle
+           resolution) and `bundle` (family derivation, filtering, row construction) — because both
+           are fragile, safety-bearing logic a second consumer would otherwise reimplement, and a
+           second divergent answer about which advisories are in scope is the harm the principle
+           exists to prevent. `bundle_report` joins the terminal-side list beside `html_report`.
+
+           A new constraint bullet plus materially expanded guidance, with no principle removed or
+           redefined and no existing permission widened, so the bump is MINOR. The product version
+           moves separately to 4.2.0 when the feature lands.
+
+Modified principles:
+  - VI. Headless Shared Surface (shared surface extended from four modules to six, adding `erp` and
+    `bundle`; `bundle_report` added to the terminal-side list; the public contract now also names
+    bundle resolution and covered-family derivation)
+Added sections:
+  - Technology & Data Constraints → Scope selectors (new bullet, with its own rationale)
+Modified sections:
+  - Technology & Data Constraints → Networking (`sec.cloudapps.cisco.com` admitted, scoped to bundle
+    resolution; the request is unauthenticated and carries no inventory-derived data at all)
+  - Technology & Data Constraints → Consumers (the released interface now enumerates all six modules)
+Removed sections: (none)
+
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ aligned (Constitution Check resolves gates dynamically)
+  - .specify/templates/spec-template.md ✅ aligned (no constitution references)
+  - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
+  - .specify/templates/checklist-template.md ✅ aligned (no constitution references)
+  - .claude/skills/speckit-*/SKILL.md ✅ aligned (reference the constitution generically)
+  - README.md ⚠️ pending — the shared-surface table lists four modules and MUST list six; carried as
+    task T051 of spec 008, in the same pull request as the code (Documentation gate)
+  - docs/index.html ⚠️ pending — carried as task T052 of spec 008
+
+Follow-up TODOs: none for this document. The two ⚠️ items above are feature tasks, not amendment
+debt; the Documentation gate requires them in the pull request that changes the surface.
+
+Previous version 3.1.0 (2026-07-27): enacted after product 4.1.0, which extracted the assessment
+into `caia/assessment.py`. Added Principle VI (Headless Shared Surface) naming four modules as a
+shared surface, made that surface a released interface, and extended three quality gates to enforce
+it. MINOR.
+-->
+
+<!--
+Superseded Sync Impact Report (3.0.0 → 3.1.0), retained for history
+==================
 Version change: 3.0.0 → 3.1.0
 Rationale: Enacted after product 4.1.0, which extracted the assessment into `caia/assessment.py`
            and established four modules — `assessment`, `matching`, `psirt`, `inventory` — as a
@@ -161,17 +230,21 @@ values means an observer of the tool's traffic learns what software is being ask
 nothing about who runs it or where.
 
 ### VI. Headless Shared Surface
-The modules that produce a verdict — `assessment`, `matching`, `psirt`, and `inventory` — are this
+The modules that produce a verdict or determine the scope one is produced for — `assessment`,
+`matching`, `psirt`, `inventory`, `erp`, and `bundle` — are this
 package's **shared surface** and MUST remain callable without a terminal. They MUST NOT print,
 prompt, consult the current working folder, write a file, or exit the process; the caller supplies
 the credentials, the inventory, and whatever progress reporting it wants. Terminal behaviour —
 prompts, colour, progress output, inventory discovery, report writing, exit codes — belongs to
-`cli`, `analyzer`, `ui`, `config`, `version`, and `html_report`, which are outside the shared
+`cli`, `analyzer`, `ui`, `config`, `version`, `html_report`, and `bundle_report`, which are outside
+the shared
 surface and MUST NOT be required by any consumer other than this CLI. Anything that consumes this
 package MUST reuse the shared surface rather than reimplement any part of it. The surface's public
 contract — `analyze`, `load_catalogues`, `families_in`, `describe_check`, the verdict vocabulary
-and reason kinds, the `psirt` client and its error types, `load_inventory`, and the shape of a
-device record — MUST NOT change incompatibly without a MAJOR product version bump. A shared-surface
+and reason kinds, the `psirt` client and its error types, `load_inventory`, the resolution of a
+published bundle to the advisories it contains, the derivation of an advisory's covered product
+families, and the shape of a device record — MUST NOT change incompatibly without a MAJOR product
+version bump. A shared-surface
 function MUST report a failure to *reach* Cisco as an error rather than as a set of undecided
 verdicts, so a caller can always tell "we could not ask" apart from "we asked and could not decide".
 
@@ -201,6 +274,20 @@ data-quality problem when the real cause was a rejected credential.
   platform/release catalogues those lookups are validated against. Catalogues MUST be retrieved
   from Cisco rather than hardcoded, so newly published releases and platforms are picked up
   without a tool release. No scraped or cached-as-authoritative alternatives.
+- Scope selectors: a published Cisco bundle page (an Event Response page announcing a bundled
+  advisory publication) MAY be read for two things only — *which* advisories a bundle contains, and
+  that bundle's own identity (its identifier, title, publication date and revision). It MUST NOT
+  supply any advisory fact: not a title, severity, score, CVE identifier, affected product, fixing
+  release, or publication date of an advisory. Every such fact MUST come from the advisory API even
+  when the page also displays it, and a disagreement between the two is resolved in the API's favour
+  without exception. A page that cannot be resolved to at least one advisory MUST be an error, never
+  an empty scope, because an empty result rendered as a report reads as an all-clear.
+
+  Rationale: this is what keeps the preceding bullet's prohibition substantive rather than merely
+  survived on a technicality. Cisco publishes no API equivalent of a bundle, so the page is the only
+  way to learn a bundle's membership — but membership is a *selector*, not a finding. Granting
+  exactly that and naming every field it may not supply prevents the page from becoming a second
+  authority over facts the API already owns, which is the failure Principle IV forbids.
 - Inputs/outputs: the inventory is a user-provided `.xlsx` (sheet `FW_List`) located in the
   current working folder; the report is written into an `output/` folder inside that same
   working folder as a timestamped `impact_report_*.html` file. The report MUST be a single
@@ -209,7 +296,12 @@ data-quality problem when the real cause was a rejected credential.
   naming variation. Advisory content received from Cisco MUST be treated as untrusted text that
   cannot alter the report's structure, styling, or behaviour.
 - Networking: the analyzer itself contacts only `apix.cisco.com` (Cisco PSIRT advisory data and
-  platform/release catalogues) and `id.cisco.com` (short-lived access token for that API).
+  platform/release catalogues), `id.cisco.com` (short-lived access token for that API), and
+  `sec.cloudapps.cisco.com` (a published bundle page, read solely to resolve a bundle to its
+  advisory identifiers and its own identity, within the limits of the Scope selectors bullet above).
+  The bundle-page request is unauthenticated — it MUST NOT carry the API credentials — and it MUST
+  carry no inventory-derived data whatsoever, not even the derived family/platform/release triple the
+  advisory API is permitted; the only value sent is the bundle identifier the user supplied.
   Version and update checks additionally contact
   GitHub — `api.github.com` and `github.com` — solely to discover the latest published
   release; they send no inventory or secrets and MUST be best-effort and time-bounded so
@@ -218,7 +310,8 @@ data-quality problem when the real cause was a rejected credential.
   package index); the tool orchestrates this rather than overlaying files in place. Adding
   any further external endpoint the analyzer itself contacts remains a reviewed change.
 - Consumers: this package is both the `caia` command and an importable library. The shared surface
-  defined in Principle VI is therefore a **released interface** — a consumer depends on a published
+  defined in Principle VI — `assessment`, `matching`, `psirt`, `inventory`, `erp`, and `bundle` — is
+  therefore a **released interface** — a consumer depends on a published
   release of it, never on a branch — so that surface MUST be documented in `README.md` and its
   changes MUST drive the version bump (see the versioning gate below). Modules outside the shared
   surface carry no such guarantee and MAY be reorganised freely.
@@ -292,4 +385,4 @@ Compliance is verified at review time. Dependent Spec Kit artifacts (plan, spec,
 tasks templates and their generated documents) MUST remain consistent with the principles
 above; the Constitution Check in the planning workflow enforces this on each feature.
 
-**Version**: 3.1.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-27
+**Version**: 3.2.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-28
