@@ -202,14 +202,47 @@ on it behaves exactly like the uv install — use it as described in [Run it](#r
 caia
 ```
 
-That's the whole thing. No link to paste, no mode to choose. The tool finds your inventory in
-that folder (if there's more than one candidate, it lists them and lets you pick), asks Cisco
-which published advisories apply to each firewall's software release on its exact hardware
-model, and writes **`impact_report_<date>_<time>.html`** into an **`output`** folder inside
-your current folder (created automatically). Open it in any browser.
+The tool finds your inventory in that folder (if there's more than one candidate, it lists them
+and lets you pick), asks whether you want to scope the report to one Cisco advisory bundle
+(press **Enter** to skip), asks Cisco which published advisories apply to each firewall's
+software release on its exact hardware model, and writes
+**`impact_report_<date>_<time>.html`** into an **`output`** folder inside your current folder
+(created automatically). Open it in any browser.
 
 Each run adds a new timestamped file, so previous reports are kept. Press **Ctrl+C** at any
 time to cancel cleanly.
+
+### Checking one advisory bundle
+
+Cisco publishes firewall vulnerabilities in **bundled publications** — one Event Response page
+listing every advisory released that day. When your team's review is triggered by one of those,
+paste its link at the prompt, or skip the prompt entirely:
+
+```bash
+caia --erp https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75736
+```
+
+A bare identifier works too: `caia --erp ERP-75736`.
+
+The tool tells you which bundle it found and how many advisories it lists **before** it starts
+asking Cisco about your inventory, so a wrong link costs you nothing. The report then flips
+round: **one row per advisory in that bundle** rather than one row per firewall, each row
+showing the advisory, its publication date, and which of your products it impacts along with
+the release that fixes them. Advisories in the bundle that hit nothing still get a row — a
+clean result you can point at is worth more than a gap.
+
+Two things worth knowing:
+
+- **It is scoped on purpose.** Advisories affecting your fleet from *other* publications are
+  deliberately absent, and the report says how many it left out. It is not a whole-fleet
+  assessment; run `caia` with no bundle for that.
+- **Firewalls that couldn't be checked appear in every row they might belong to**, marked in
+  yellow and labelled *undetermined*. They are never counted as unaffected. If a row says
+  "0 impacted" it also tells you how many devices nobody could answer for.
+
+Because `--erp` needs no prompt, a bundle review can be scheduled or scripted. Exit status is
+`2` if the value isn't a bundle address, `1` if Cisco can't be reached or the page yields no
+advisories — and no report is written in either case.
 
 ### Understanding the output
 
@@ -400,14 +433,17 @@ to suppress it everywhere.
 | `matching.py` | pure verdict logic: release normalisation, model→platform mapping, verdicts | ✅ |
 | `psirt.py` | the only module that talks to Cisco's advisory API | ✅ |
 | `inventory.py` | read the inventory workbook into per-firewall records | ✅ |
+| `erp.py` | the only module that talks to Cisco's Security Center: resolve a bundle page to its advisory identifiers | ✅ |
+| `bundle.py` | pure per-advisory aggregation: covered families, filtering, row construction | ✅ |
 | `cli.py` | single entry point; refuses removed options, then dispatches `--help`/`--version`/`--update`/`--uninstall`/`--config` and the run | |
 | `analyzer.py` | terminal run flow + interactive prompts (working-folder inventory + `output/`) | |
-| `html_report.py` | render the self-contained HTML report | |
+| `html_report.py` | render the self-contained HTML report, one row per firewall | |
+| `bundle_report.py` | render the bundle-scoped report, one row per advisory | |
 | `config.py` | per-user configuration (paths, precedence, `--config`) | |
 | `version.py` | installed version, GitHub release discovery, uv-based update | |
 | `ui.py` | terminal colors + prompts (no dependencies) | |
 
-**Shared surface.** The four modules marked above are the ones a consumer other than this
+**Shared surface.** The six modules marked above are the ones a consumer other than this
 CLI is expected to import; the rest are the terminal program built on top of them. The
 entry point is `assessment.analyze(inventory, client)` — it takes a list of per-device
 dicts (whatever produced them) plus a `psirt.Client` the caller owns, prints nothing,
@@ -416,6 +452,18 @@ terminal output you see is supplied by the `on_plan` and `on_progress` callbacks
 in. The split exists so that a second consumer cannot drift from this tool's verdicts:
 the rules that read Cisco's data live in one place, and anything that reimplements them
 reimplements the safety property in Constitution IV.
+
+For a bundle-scoped run, `erp.resolve(reference)` returns the bundle and
+`bundle.build_rows(bundle.advisory_ids, devices)` turns a completed assessment into one row
+per advisory. Both are headless for the same reason: the bundle-page parse and the
+covered-family derivation are the fragile parts, and a second consumer that reimplemented
+them would produce a second, divergent answer about which advisories are even in scope.
+
+**One rule about the bundle page.** It is a *scope selector*, never an authority. It supplies
+which advisories a bundle contains and the bundle's own identity — nothing else. Every advisory
+fact in the report (title, severity, score, CVEs, publication date, fixing release) comes from
+Cisco's API, even though the page displays all of them too. The constitution states this
+directly under Technology & Data Constraints → Scope selectors.
 
 The version is single-sourced from the committed `VERSION` file into the package metadata and
 reported at runtime via `importlib.metadata`. Devices sharing a product family, hardware

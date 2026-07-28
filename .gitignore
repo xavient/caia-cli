@@ -12,6 +12,11 @@ venv/
 /dist/
 *.egg-info/
 
+# Byproduct of running `uv run`/`uv sync` in a checkout. No install path consumes it:
+# the tool is installed with `uv tool install`, which resolves dependencies itself, and
+# this package is also an importable library, so its dependencies stay loosely pinned.
+/uv.lock
+
 # Inputs / outputs
 inventory.xlsx
 impact_report_*.html

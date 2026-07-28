@@ -22,16 +22,21 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from caia import assessment, config, html_report, matching, psirt
+from caia import assessment, bundle_report, config, erp, html_report, matching, psirt
 from caia import inventory as inv
 from caia import ui
 
+# Exit codes, reusing the vocabulary the tool already has rather than adding to it:
+# 2 is an argument error (argparse's own convention, see `cli`), 1 is a run failure.
+EXIT_BAD_ARGUMENT = 2
+EXIT_RUN_FAILED = 1
 
-def die(msg, hint=None):
+
+def die(msg, hint=None, code=EXIT_RUN_FAILED):
     ui.fail(msg)
     if hint:
         ui.plain(ui.dim(hint))
-    sys.exit(1)
+    sys.exit(code)
 
 
 def default_output_dir():
@@ -123,6 +128,98 @@ def _result_line(adv_id, label, color, stream=None):
 
 
 # --------------------------------------------------------------------------- #
+# Bundle scope
+# --------------------------------------------------------------------------- #
+BUNDLE_PROMPT = ("Cisco advisory bundle URL (press Enter for a whole-fleet report)")
+
+
+def _announce_bundle(resolved):
+    """Show what was resolved, before the run spends anything.
+
+    The advisory count is the load-bearing part: it is the check that catches a page-structure
+    change silently yielding 24 of 25, because the person reading it knows the answer.
+    """
+    ui.ok(f"Bundle {ui.bold(resolved.bundle_id)} — "
+          f"{ui.bold(str(len(resolved)))} advisories.")
+    if resolved.title:
+        ui.plain(ui.dim(f"  {resolved.title}"))
+    if resolved.published:
+        ui.plain(ui.dim(f"  published {resolved.published}"))
+
+
+def resolve_bundle(reference=None, interactive=True, opener=None):
+    """Resolve the bundle to scope this run to, or None for a whole-fleet report.
+
+    With `--erp` (reference) the value is used directly and any failure is fatal, so an
+    unattended caller gets a status it can act on rather than a silently different report.
+    Interactively, each of the three failures is reported distinguishably and another attempt
+    is offered; declining falls back to the whole-fleet report rather than exiting with no
+    output (FR-003, FR-010, FR-011).
+    """
+    if reference:
+        try:
+            resolved = erp.resolve(reference, opener=opener)
+        except erp.ErpNotABundleError as e:
+            die(str(e), code=EXIT_BAD_ARGUMENT)
+        except erp.ErpError as e:
+            die(str(e), hint="No report was written.", code=EXIT_RUN_FAILED)
+        _announce_bundle(resolved)
+        return resolved
+
+    if not interactive:
+        return None
+
+    while True:
+        answer = (ui.ask(BUNDLE_PROMPT) or "").strip()
+        if not answer:
+            return None
+        try:
+            resolved = erp.resolve(answer, opener=opener)
+        except erp.ErpNotABundleError as e:
+            ui.warn(str(e))
+            continue
+        except erp.ErpUnreachableError as e:
+            ui.warn(str(e))
+            continue
+        except erp.ErpBundleMismatchError as e:
+            ui.warn(str(e))
+            continue
+        except erp.ErpNoAdvisoriesError as e:
+            ui.warn(str(e))
+            continue
+        _announce_bundle(resolved)
+        return resolved
+
+
+def fetch_missing_records(client, bundle, devices):
+    """Facts for bundle advisories that impact nothing, which no device's result carries.
+
+    One request each; measured at 1 of 25 for the reference bundle. A lookup that fails
+    leaves the row without facts rather than inventing them, which is the conservative
+    behaviour Principle IV requires.
+    """
+    from caia import bundle as bundle_logic
+
+    missing = bundle_logic.missing_records(bundle.advisory_ids, devices)
+    if not missing:
+        return {}
+    ui.plain()
+    one = len(missing) == 1
+    ui.system(f"Fetching details for {len(missing)} bundle "
+              f"advisor{'y' if one else 'ies'} that "
+              f"{'impacts' if one else 'impact'} nothing ...")
+    records = {}
+    for advisory_id in missing:
+        try:
+            record = client.get_advisory(advisory_id)
+        except psirt.PsirtError:
+            record = None
+        if record:
+            records[advisory_id] = record
+    return records
+
+
+# --------------------------------------------------------------------------- #
 # Run flow
 # --------------------------------------------------------------------------- #
 def _resolve_cisco_credentials():
@@ -166,7 +263,11 @@ def run(args):
         die(f"Inventory {inv_path} has no firewall rows.")
     ui.ok(f"Loaded {ui.bold(str(len(inventory)))} firewalls from {ui.bold(inv_path.name)}.")
 
-    # 3. Catalogues, then one question per distinct check.
+    # 3. Bundle scope — resolved before any advisory request, so a wrong link costs nothing.
+    ui.plain()
+    scope = resolve_bundle(getattr(args, "erp", None), interactive)
+
+    # 4. Catalogues, then one question per distinct check.
     client = psirt.Client(client_id, client_secret)
     ui.plain()
     ui.system("Fetching Cisco platform and release catalogues ...")
@@ -192,14 +293,21 @@ def run(args):
         die(f"Could not reach Cisco: {e}",
             hint="Check your connection or proxy and try again.")
 
-    # 4. Verdicts.
+    # 5. Verdicts.
     summary = _build_summary(inv_path, devices, partial_cause)
     _print_verdict_tally(summary)
 
-    # 5. Report.
+    # 6. Report — bundle-scoped when a bundle was resolved, whole-fleet otherwise.
+    records = fetch_missing_records(client, scope, devices) if scope else {}
     try:
         ensure_dirs(output_dir)
-        out = html_report.write_report(devices, summary, str(output_dir))
+        if scope:
+            out = bundle_report.build_and_write(
+                scope, devices, records=records, output_dir=str(output_dir),
+                questions_asked=client.request_count, partial_cause=partial_cause,
+                generated_at=summary["generated_at"], inventory_file=inv_path.name)
+        else:
+            out = html_report.write_report(devices, summary, str(output_dir))
     except OSError as e:
         die(f"Could not write the report to {output_dir}: {e}",
             hint="Check that the current folder is writable, or pass --output-dir DIR.")

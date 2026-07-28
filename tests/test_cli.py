@@ -227,6 +227,42 @@ class DefaultRunTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
+# Bundle scope (spec 008 FR-002, FR-005)
+# --------------------------------------------------------------------------- #
+class ErpOptionTests(unittest.TestCase):
+    """Principle III: the capability must be reachable without a prompt."""
+
+    def test_erp_defaults_to_none(self):
+        self.assertIsNone(cli.build_parser().parse_args([]).erp)
+
+    def test_erp_accepts_a_url(self):
+        url = "https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75736"
+        self.assertEqual(cli.build_parser().parse_args(["--erp", url]).erp, url)
+
+    def test_erp_accepts_a_bare_identifier(self):
+        self.assertEqual(cli.build_parser().parse_args(["--erp", "ERP-75736"]).erp,
+                         "ERP-75736")
+
+    def test_erp_is_advertised_in_help(self):
+        help_text = cli.build_parser().format_help()
+        self.assertIn("--erp", help_text)
+        self.assertIn("bundle", help_text.lower())
+
+    def test_erp_composes_with_the_other_analysis_options(self):
+        args = cli.build_parser().parse_args(
+            ["--erp", "ERP-75736", "--inventory", "fw.xlsx", "--sheet", "S",
+             "--output-dir", "out"])
+        self.assertEqual(args.erp, "ERP-75736")
+        self.assertEqual(args.inventory, "fw.xlsx")
+        self.assertEqual(args.sheet, "S")
+        self.assertEqual(args.output_dir, "out")
+
+    def test_erp_requires_a_value(self):
+        with self.assertRaises(SystemExit):
+            cli.build_parser().parse_args(["--erp"])
+
+
+# --------------------------------------------------------------------------- #
 # Removed-option guard (spec 007 FR-010..FR-012)
 # --------------------------------------------------------------------------- #
 class RemovedOptionGuardTests(unittest.TestCase):

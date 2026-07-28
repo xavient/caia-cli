@@ -263,7 +263,7 @@
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <h3>Checks your whole fleet</h3>
-        <p>One command, no advisory link to hunt down. Every firewall in your inventory is checked, not just the ones someone thought to look at.</p>
+        <p>One command. Every firewall in your inventory is checked, not just the ones someone thought to look at &mdash; or scope it to one Cisco advisory bundle and get a row per advisory.</p>
       </div>
       <div class="card">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.4 3.4 8.5 8 9 4.6-.5 8-4.6 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -389,8 +389,7 @@
           the credentials against Cisco before saving.
         </li>
         <li>
-          <b>Run it</b> from the folder holding your inventory — no link needed, nothing else
-          to supply:
+          <b>Run it</b> from the folder holding your inventory:
           <pre>cd /path/to/your/inventory-folder</pre>
           <pre>caia</pre>
           The report <code>impact_report_&lt;date&gt;.html</code> appears in an <code>output</code>
@@ -398,6 +397,18 @@
           severity, CVEs, a link to Cisco and the release that fixes it), <b>Not impacted</b>,
           or <b>Needs review</b>. A device that could not be checked is never reported as safe;
           the report says why instead.
+        </li>
+        <li>
+          <b>Or check one advisory bundle</b> — Cisco publishes firewall vulnerabilities in
+          bundled publications. Paste the Event Response link at the prompt, or skip the
+          prompt:
+          <pre>caia --erp ERP-75736</pre>
+          The report flips to <b>one row per advisory in that bundle</b>: the advisory, its
+          publication date, and which of your products it impacts with the release that fixes
+          them. Advisories that hit nothing still get a row. Firewalls that could not be
+          checked appear in every row they might belong to, marked <em>undetermined</em> — never
+          counted as unaffected. The report states how many advisories the bundle filter left
+          out, so it can't be mistaken for a whole-fleet assessment.
         </li>
         <li>
           <b>Stay up to date</b> — check your version and update via uv:
