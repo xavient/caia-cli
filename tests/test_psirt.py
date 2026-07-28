@@ -195,6 +195,46 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(client.get_platforms("fmc"), [])
         self.assertEqual(opener.calls, [])
 
+    def test_get_advisory_returns_the_record(self):
+        """Needed only for a bundle advisory that impacts nothing (spec 008 FR-008)."""
+        payload = {"advisories": [fx.advisory(advisory_id="cisco-sa-x")]}
+        client, opener, _ = _client([_Response(fx.TOKEN), _Response(payload)])
+        record = client.get_advisory("cisco-sa-x")
+        self.assertEqual(record["advisoryId"], "cisco-sa-x")
+        self.assertIn("/advisory/cisco-sa-x", opener.calls[-1].full_url)
+
+    def test_get_advisory_accepts_a_bare_list(self):
+        payload = [fx.advisory(advisory_id="cisco-sa-y")]
+        client, _, _ = _client([_Response(fx.TOKEN), _Response(payload)])
+        self.assertEqual(client.get_advisory("cisco-sa-y")["advisoryId"], "cisco-sa-y")
+
+    def test_get_advisory_returns_none_rather_than_inventing_facts(self):
+        """A row without facts beats a row with guessed ones (Principle IV)."""
+        client, _, _ = _client([_Response(fx.TOKEN),
+                                _http_error(404, {"errorCode": "NO_DATA_FOUND"})])
+        self.assertIsNone(client.get_advisory("cisco-sa-missing"))
+
+    def test_get_advisory_surfaces_an_auth_failure(self):
+        client, _, _ = _client([_Response(fx.TOKEN),
+                                _http_error(401, {"errorCode": "UNAUTHORIZED"}),
+                                _Response(fx.TOKEN),
+                                _http_error(401, {"errorCode": "UNAUTHORIZED"})])
+        with self.assertRaises(psirt.PsirtAuthError):
+            client.get_advisory("cisco-sa-x")
+
+    def test_get_advisory_surfaces_unreachable(self):
+        client, _, _ = _client([_Response(fx.TOKEN), urllib.error.URLError("down")])
+        with self.assertRaises(psirt.PsirtUnreachableError):
+            client.get_advisory("cisco-sa-x")
+
+    def test_get_advisory_is_paced_like_every_other_request(self):
+        payload = {"advisories": [fx.advisory(advisory_id="cisco-sa-x")]}
+        client, _, clk = _client([_Response(fx.TOKEN), _Response(payload),
+                                  _Response(payload)])
+        client.get_advisory("cisco-sa-x")
+        client.get_advisory("cisco-sa-x")
+        self.assertTrue(clk.slept, "the second lookup must be paced")
+
     def test_get_os_data_returns_rows(self):
         client, _, _ = _client([_Response(fx.TOKEN), _Response(fx.OS_DATA["fmc"])])
         rows = client.get_os_data("fmc")

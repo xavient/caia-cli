@@ -220,6 +220,31 @@ class Client:
                 f"Cisco returned HTTP {status} for the release catalogue of {os_type}.")
         return _rows(payload, "OSData")
 
+    # -- one advisory's own facts ----------------------------------------- #
+    def get_advisory(self, advisory_id):
+        """Facts about one advisory, by identifier. Returns the record, or None.
+
+        Needed only for an advisory that impacts nothing in the inventory: such an advisory
+        is returned by no device-scoped question, so its title, severity and publication
+        date are not otherwise available — and a bundle-scoped report still owes it a row
+        (spec 008 FR-008, FR-017). Every advisory that *does* impact something already
+        carries these fields in the payload `get_advisories` returned, so this costs one
+        request per clean advisory and nothing at all in the common case.
+
+        `productNames` on the returned record is also the fallback source for which product
+        families an advisory covers, when no device answered for it.
+        """
+        status, payload = self._get(f"/advisory/{urllib.parse.quote(str(advisory_id))}",
+                                   None)
+        if status in (401, 403):
+            raise PsirtAuthError("Cisco rejected the access token.")
+        if status != 200:
+            # Not fatal: a row without facts is still a row, and inventing them is worse
+            # than leaving them absent (Principle IV).
+            return None
+        rows = _rows(payload, "advisories")
+        return rows[0] if rows else None
+
     # -- the advisory question -------------------------------------------- #
     def get_advisories(self, os_type, release, platform_alias=None):
         """Ask Cisco which advisories apply. Returns (outcome, advisories).

@@ -106,6 +106,9 @@ def build_parser():
     ap.add_argument("--inventory",
                     help="Path to an inventory .xlsx (else discovered in the current folder)")
     ap.add_argument("--sheet", default="FW_List", help="Inventory sheet name")
+    ap.add_argument("--erp", dest="erp", default=None, metavar="URL|ERP-#####",
+                    help="Scope the report to one Cisco advisory bundle, one row per "
+                         "advisory (else you are asked; press Enter to skip)")
     ap.add_argument("--output-dir", dest="output_dir", default=None,
                     help="Where to write the report (default: ./output in the current folder)")
     ap.add_argument("--no-update-check", dest="no_update_check", action="store_true",
