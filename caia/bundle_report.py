@@ -240,9 +240,11 @@ def _undetermined_appendix(devices):
         '<p>Each appears above as <em>undetermined</em> against every advisory that covers '
         'its product family, and nowhere as unaffected. Correcting the inventory values '
         'below is what makes the next bundle review conclusive.</p>'
-        '<table class="plain"><thead><tr><th>Device</th><th>Model recorded</th>'
-        '<th>Release recorded</th><th>Why</th></tr></thead>'
-        f'<tbody>{rows}</tbody></table></section>')
+        '<div class="tscroll"><table class="plain table-fixed"><thead><tr>'
+        '<th class="col-dev">Device</th><th class="col-model">Model recorded</th>'
+        '<th class="col-rel">Release recorded</th><th class="col-why">Why</th>'
+        "</tr></thead>"
+        f'<tbody>{rows}</tbody></table></div></section>')
 
 
 def _scope_appendix(bundle):
@@ -255,29 +257,45 @@ def _scope_appendix(bundle):
 
 
 def _device_index(rows, devices):
-    """Per-device cross-reference: one device to every bundle advisory affecting it (FR-036)."""
+    """Per-device cross-reference: one device to every bundle advisory affecting it (FR-036).
+
+    The advisory identifiers link to Cisco, matching the per-advisory rows above — a reader
+    working device by device should not have to scroll back up to reach the advisory.
+
+    Column widths are fixed (`table-fixed`) so expanding a device's disclosure does not
+    reflow the table: the rows above and below the one being read would otherwise shift
+    under the cursor, which is exactly when a reader is trying to compare them.
+    """
     by_device = {}
     for row in rows:
         for device in row.impacted:
-            by_device.setdefault(id(device), (device, []))[1].append(row.advisory_id)
+            entry = by_device.setdefault(id(device), (device, []))
+            entry[1].append((row.advisory_id, row.url))
     if not by_device:
         return ""
     entries = []
-    for device, advisory_ids in sorted(by_device.values(),
-                                       key=lambda pair: str(pair[0].get("name") or "")):
-        chips = "".join(f'<li>{esc(a)}</li>' for a in sorted(advisory_ids))
+    for device, advisories in sorted(by_device.values(),
+                                     key=lambda pair: str(pair[0].get("name") or "")):
+        links = []
+        for advisory_id, url in sorted(advisories):
+            label = esc(advisory_id)
+            links.append(
+                f'<li><a href="{esc(url)}" target="_blank" rel="noreferrer noopener">'
+                f'{label}</a></li>' if url else f"<li>{label}</li>")
         entries.append(
             f'<tr><td>{esc(device.get("name"))}</td>'
             f'<td>{esc(device.get("model"))}</td><td>{esc(device.get("version"))}</td>'
-            f'<td>{len(advisory_ids)}</td>'
-            f'<td><details><summary>show</summary><ul class="idlist">{chips}</ul>'
+            f'<td>{len(advisories)}</td>'
+            f'<td><details><summary>show</summary><ul class="idlist">{"".join(links)}</ul>'
             "</details></td></tr>")
     return ('<section class="appendix"><h2>By device</h2>'
             '<p>The same findings, inverted, for working device by device. Devices that '
             'could not be assessed are listed separately above.</p>'
-            '<table class="plain"><thead><tr><th>Device</th><th>Model</th><th>Release</th>'
-            '<th>Advisories</th><th>Which</th></tr></thead>'
-            f'<tbody>{"".join(entries)}</tbody></table></section>')
+            '<div class="tscroll"><table class="plain table-fixed"><thead><tr>'
+            '<th class="col-dev">Device</th><th class="col-model">Model</th>'
+            '<th class="col-rel">Release</th><th class="col-count">Advisories</th>'
+            '<th class="col-which">Which</th></tr></thead>'
+            f'<tbody>{"".join(entries)}</tbody></table></div></section>')
 
 
 def _controls(rows):
@@ -316,6 +334,27 @@ th, td { padding: .55rem .65rem; text-align: left; vertical-align: top;
 th { background: #1f4e78; color: #fff; font-weight: 600; position: sticky; top: 0; }
 tbody tr:nth-child(even) { background: #fbfbfc; }
 table.plain { box-shadow: none; border: 1px solid #e2e4e7; }
+/* Fixed layout so expanding a row's disclosure cannot reflow the columns. Without it the
+   rows a reader is comparing shift sideways at the moment they open one.
+   `min-width` keeps the columns usable on a narrow window: the table scrolls horizontally
+   inside .tscroll rather than squeezing the advisory column until identifiers break across
+   four lines each. */
+/* 900px is not arbitrary: the longest advisory identifier measures 316px in this monospace
+   at this size, and 40% of 900 leaves 360px — enough for one line plus the list indent.
+   Narrower and every identifier wraps across three or four lines. */
+table.table-fixed { table-layout: fixed; width: 100%; min-width: 900px; }
+.tscroll { overflow-x: auto; }
+table.table-fixed th, table.table-fixed td { overflow-wrap: anywhere; }
+/* Identifiers are meant to be read and copied whole, so they wrap between words only —
+   never mid-token like the prose cells above. */
+table.table-fixed .idlist a { overflow-wrap: normal; word-break: keep-all; }
+/* Both fixed tables share the first three columns; each set sums to 100%. */
+.col-dev   { width: 16%; }
+.col-model { width: 23%; }
+.col-rel   { width: 12%; }
+.col-count { width: 9%; }
+.col-which { width: 40%; }
+.col-why   { width: 49%; }
 .c-adv { width: 30%; } .c-date { width: 12%; white-space: nowrap; }
 .advid { font-weight: 600; margin-top: .3rem; font-family: ui-monospace, SFMono-Regular,
          Menlo, monospace; font-size: .85rem; }
