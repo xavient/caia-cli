@@ -191,6 +191,13 @@ for opt in --api --url --dry-run --keep-temp --no-keep-temp; do
 done
 echo "no removed options in help OK"
 
+echo "== --erp is advertised and takes a value =="
+caia --help | grep -q -- "--erp" || { echo "FAIL: --erp is not advertised"; exit 1; }
+if caia --erp --no-update-check 2>/dev/null; then
+  echo "FAIL: --erp with no value should have exited non-zero"; exit 1
+fi
+echo "--erp surface OK"
+
 echo "== a removed option is refused by name, and does not act =="
 for opt in --api --url=X --dry-run --keep-temp --no-keep-temp; do
   if caia "$opt" --no-update-check; then
@@ -229,13 +236,27 @@ echo "  Ready: caia is installed, and /work has an inventory.xlsx."
 echo
 echo "  Offline checks (no credentials needed):"
 echo "    caia --version"
-echo "    caia --help"
+echo "    caia --help                                        # --erp is listed"
 echo "    caia --inventory inventory.xlsx --no-update-check   # refuses: no credentials"
 echo
-echo "  Live check (needs Cisco PSIRT credentials):"
+echo "  Live checks (need Cisco PSIRT credentials):"
 echo "    caia --config      # paste the Cisco client ID + secret"
+echo
+echo "    # 1. whole-fleet report — press Enter at the bundle prompt"
 echo "    caia --inventory inventory.xlsx --no-update-check"
-echo "    # then open output/impact_report_*.html  (copy it out, or just read the tally)"
+echo
+echo "    # 2. bundle-scoped report — one row per advisory in the bundle"
+echo "    caia --inventory inventory.xlsx --no-update-check \\"
+echo "         --erp ERP-75736"
+echo
+echo "    # 3. the failure paths (each writes NO report)"
+echo "    caia --inventory inventory.xlsx --no-update-check --erp nonsense   # exits 2"
+echo "    caia --inventory inventory.xlsx --no-update-check --erp ERP-00000  # exits 1"
+echo
+echo "    ls -l output/    # impact_report_<date>.html vs impact_report_ERP-75736_<date>.html"
+echo
+echo "  Note: the credential gate fires before bundle validation, so --erp failures"
+echo "  only show their own exit codes once credentials are configured."
 echo
 echo "  Credentials you enter live only in this container and vanish on exit."
 echo "  Type  exit  to leave (the container is discarded)."
