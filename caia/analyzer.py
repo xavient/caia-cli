@@ -22,7 +22,8 @@ import datetime as _dt
 import sys
 from pathlib import Path
 
-from caia import assessment, bundle_report, config, erp, html_report, matching, psirt
+from caia import (assessment, bundle_report, config, csaf, erp, html_report, matching,
+                  psirt)
 from caia import inventory as inv
 from caia import ui
 
@@ -219,6 +220,37 @@ def fetch_missing_records(client, bundle, devices):
     return records
 
 
+def fetch_scope_statements(bundle, devices, records, opener=None):
+    """Cisco's own product-scope statements for every advisory in the bundle (spec 009).
+
+    Unauthenticated, and it sends nothing about any device — the advisory identifier inside the URL
+    Cisco's API supplied is the only value that leaves the machine.
+
+    Never fails a run. A statement that could not be retrieved renders as an explicit cause, so the
+    report says what it does not know rather than leaving a cell a reader would take as "Cisco
+    affects no products" (FR-026, FR-029). Progress is reported because ~25 sequential retrievals is
+    long enough that silence reads as a hang (FR-047).
+    """
+    from caia import bundle as bundle_logic
+
+    targets = bundle_logic.scope_targets(bundle.advisory_ids, devices, records=records)
+    if not targets:
+        return {}
+    ui.plain()
+    ui.system(f"Reading Cisco's product-scope statements for {len(targets)} "
+              f"advisor{'y' if len(targets) == 1 else 'ies'} ...")
+
+    def report(index, total, advisory_id):
+        ui.plain(ui.dim(f"  [{index}/{total}] {advisory_id}"))
+
+    scopes = csaf.retrieve_many(targets, on_progress=report, opener=opener)
+    missing = csaf.missing_count(scopes, bundle.advisory_ids)
+    if missing:
+        ui.info(f"{missing} advisor{'y' if missing == 1 else 'ies'} could not supply a "
+                "product-scope statement; the report says so per advisory.")
+    return scopes
+
+
 # --------------------------------------------------------------------------- #
 # Run flow
 # --------------------------------------------------------------------------- #
@@ -299,13 +331,15 @@ def run(args):
 
     # 6. Report — bundle-scoped when a bundle was resolved, whole-fleet otherwise.
     records = fetch_missing_records(client, scope, devices) if scope else {}
+    scopes = fetch_scope_statements(scope, devices, records) if scope else None
     try:
         ensure_dirs(output_dir)
         if scope:
             out = bundle_report.build_and_write(
                 scope, devices, records=records, output_dir=str(output_dir),
                 questions_asked=client.request_count, partial_cause=partial_cause,
-                generated_at=summary["generated_at"], inventory_file=inv_path.name)
+                generated_at=summary["generated_at"], inventory_file=inv_path.name,
+                scopes=scopes)
         else:
             out = html_report.write_report(devices, summary, str(output_dir))
     except OSError as e:

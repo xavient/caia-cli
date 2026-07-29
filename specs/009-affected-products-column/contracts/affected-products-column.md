@@ -78,7 +78,13 @@ four named products into one sentence.
 </div>
 ```
 
-- Extract = all text before the first sub-heading, plus every sub-heading **title** (FR-031).
+- A statement rendering to **900 characters or fewer is shown whole**, with no disclosure at all.
+  Drawn from the measured distribution: `Vulnerable Products` runs 217–4,783 characters (median
+  1,016), `Products Confirmed Not Vulnerable` 218–818 — so every not-vulnerable statement renders in
+  full, keeping Cisco's list of ruled-out products visible, while long multi-section scope statements
+  collapse (FR-031).
+- Above the threshold, extract = all text before the first sub-heading, plus every sub-heading
+  **title** (FR-031).
 - The disclosure appears **if and only if** text lies beyond the extract, so its presence always means
   text is hidden (FR-031).
 - Sub-heading *bodies* are never in the extract. Sub-headings name products in some advisories and

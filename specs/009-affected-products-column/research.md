@@ -60,7 +60,14 @@ operational problem rather than an inefficiency. Measured:
 | --- | --- | --- |
 | Reference bundle (25 advisories) | 12,579,885 B | 423,632 B |
 | Largest single advisory | 1,740,490 B | 22,931 B |
-| Share transferred | 100% | **3.4%** |
+| Share transferred | 100% | **3.4%** (floor) |
+
+**Post-implementation correction.** 3.4% is the size of the `document` objects themselves — a floor a
+chunked reader cannot quite reach, because it over-reads by up to one chunk per document. A live
+6-advisory run of the finished reader measured **131,072 B against 2,527,829 B, or 5.2%**, at a 16 KB
+chunk size. The gap is chunk granularity alone and narrows as documents grow. The saving is ~95%
+either way, so the decision stands; the 3.4% figure should be read as the theoretical floor rather
+than the delivered number.
 
 Cisco serves these uncompressed, with no `Content-Encoding`, `ETag`, `Last-Modified` or
 `Cache-Control`, so neither compression nor conditional requests reduce the cost. Reading less is

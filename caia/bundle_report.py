@@ -27,6 +27,7 @@ import html
 from pathlib import Path
 
 from caia import bundle as b
+from caia import csaf
 from caia import matching as m
 from caia.html_report import COVERAGE_NOTES, FILENAME_PREFIX, esc, reason_text
 
@@ -34,6 +35,22 @@ from caia.html_report import COVERAGE_NOTES, FILENAME_PREFIX, esc, reason_text
 # Collapsed, never truncated: one advisory in the reference bundle impacts 50 of 70 devices,
 # and a hidden device is an unpatched device.
 COLLAPSE_ABOVE = 8
+
+# One short sentence per unavailability cause (spec 009 FR-044). The mapping is total over
+# `csaf.CAUSES` and asserted so by a test: an unmapped cause would render as an empty cell, and an
+# empty cell reads as "Cisco affects no products".
+#
+# The words live here rather than in `csaf` because they are presentation — the same split the
+# whole-fleet report already makes with `reason_text`. They are written so a reader can tell whose
+# side the problem is on: `unreachable` is theirs to chase, `unreadable` and `identity-mismatch`
+# mean Cisco changed something and the tool needs a look.
+CAUSE_TEXT = {
+    csaf.UNREACHABLE: "Cisco could not be reached to ask.",
+    csaf.NO_CONTENT: "Cisco published no such statement for this advisory.",
+    csaf.UNREADABLE: "Cisco's advisory document could not be read.",
+    csaf.IDENTITY_MISMATCH: "Cisco returned a document for a different advisory.",
+    csaf.NOT_REACHED: "This run stopped before this advisory was asked about.",
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -128,9 +145,81 @@ def _undetermined_block(row):
 
 
 # --------------------------------------------------------------------------- #
+# Affected Products — Cisco's own scope statements (spec 009)
+# --------------------------------------------------------------------------- #
+def _blocks_html(blocks):
+    """Render a statement's blocks, preserving the structure Cisco encoded in whitespace.
+
+    One element per block, so a product list written one item per line stays one item per line.
+    Joining them into a paragraph would turn four named products into a sentence (FR-017).
+
+    Every character goes through `esc()`. That is correctness here, not only safety: 7 of 25
+    statements in the reference bundle contain raw `<`, `>` or `&` in CLI placeholders such as
+    `<interface_name>` and interface paths such as `Devices > VPN > Remote Access`. Rendered
+    unescaped, a browser treats the placeholder as an unknown tag and swallows it *and the text up to
+    the next `>`* — the report would quietly omit part of Cisco's scope with nothing to show it had.
+    """
+    out = []
+    for block in blocks:
+        if block.kind == csaf.Block.BREAK:
+            out.append('<div class="aff-gap"></div>')
+        elif block.kind == csaf.Block.HEADING:
+            out.append(f'<div class="aff-sub">{esc(block.text)}</div>')
+        else:
+            out.append(f'<div class="aff-line">{esc(block.text)}</div>')
+    return "".join(out)
+
+
+def _unavailable_html(statement):
+    """An unavailable statement, said in words as well as colour.
+
+    Reuses the yellow the report already uses for undetermined devices, because it already teaches
+    the reader that yellow-plus-words means *unknown, not safe* — and this is the same claim. Never
+    blank, never "none": either would read as "Cisco affects no products" (FR-026, FR-044).
+    """
+    cause = CAUSE_TEXT.get(statement.unavailable, CAUSE_TEXT[csaf.UNREADABLE])
+    return ('<div class="aff-unavail"><span class="undet-mark">▲</span> '
+            "Cisco's statement could not be shown — "
+            f'<em>{esc(cause)}</em> Whether this advisory affects other products is '
+            '<strong>unknown</strong>; it is not a statement that none are affected.</div>')
+
+
+def _statement_html(statement):
+    """One scope statement: its heading, an extract, and the remainder behind a disclosure.
+
+    The disclosure appears if and only if text lies beyond the extract, so its presence always means
+    text is hidden (FR-031). `<details>` is what keeps the remainder *in the document* — findable by
+    the reader's search and present in print — where a scroll box or a character cap would not
+    (FR-032).
+    """
+    head = f'<div class="aff-head">{esc(statement.title)}</div>'
+    if not statement.available:
+        return f'<div class="aff">{head}{_unavailable_html(statement)}</div>'
+    extract, remainder = csaf.split_extract(statement.blocks)
+    body = f'<div class="aff-extract">{_blocks_html(extract)}</div>'
+    if remainder:
+        body += ('<details class="aff-more"><summary>show full statement</summary>'
+                 f'{_blocks_html(remainder)}</details>')
+    return f'<div class="aff">{head}{body}</div>'
+
+
+def _scope_cell(row, scopes):
+    """The Affected Products cell for one advisory row.
+
+    A missing `scopes` mapping, or an advisory absent from it, renders as explicitly unavailable
+    rather than blank — so a caller that never retrieved cannot produce a report that reads as an
+    all-clear (FR-026).
+    """
+    scope = (scopes or {}).get(row.advisory_id)
+    if scope is None:
+        scope = csaf.unavailable_scope(row.advisory_id, csaf.NOT_REACHED)
+    return _statement_html(scope.vulnerable) + _statement_html(scope.not_vulnerable)
+
+
+# --------------------------------------------------------------------------- #
 # Rows
 # --------------------------------------------------------------------------- #
-def _row_html(row, index):
+def _row_html(row, index, scopes=None):
     advisory_id = esc(row.advisory_id)
     url = esc(row.url)
     # New tab so a reader working through a list keeps their place; `rel` denies the opened
@@ -140,7 +229,16 @@ def _row_html(row, index):
     severity = row.severity or "Unrated"
     cvss = f' <span class="cvss">CVSS {esc(row.cvss)}</span>' if row.cvss else ""
     cves = (f'<div class="cves">{esc(", ".join(row.cves))}</div>' if row.cves else "")
-    published = esc(row.published) or '<span class="none">not published</span>'
+    # The publication date sits beside the score rather than in a column of its own: it is part of
+    # the advisory's identity, and the 12% a column spent on one timestamp is better spent on scope
+    # (spec 009 FR-001, FR-002). Cisco's value is shown as published — trimming it would state a
+    # different instant (FR-003).
+    # The value is held in its own nowrap span so it can move to the next line but never break
+    # *inside* the timestamp: `published 2026-03-` / `04T16:00:00` reads as two different facts.
+    published = (f' <span class="pubdate">published '
+                 f'<span class="pubval">{esc(row.published)}</span></span>'
+                 if row.published
+                 else ' <span class="pubdate none">publication date not stated</span>')
 
     families = ", ".join(f.upper() for f in row.families) or "none"
     scope = (f'<div class="scope">Evaluated against '
@@ -157,21 +255,37 @@ def _row_html(row, index):
         f'<tr data-severity="{esc(severity.lower())}" '
         f'data-impacted="{len(row.impacted)}" data-order="{index}">'
         f'<td class="c-adv"><span class="sev sev-{esc(severity.lower())}">{esc(severity)}'
-        f'</span>{cvss}<div class="advid">{link}</div>'
+        f'</span>{cvss}{published}<div class="advid">{link}</div>'
         f'<div class="advtitle">{esc(row.title)}</div>{cves}</td>'
-        f'<td class="c-date">{published}</td>'
+        f'<td class="c-aff">{_scope_cell(row, scopes)}</td>'
         f'<td class="c-prod">{scope}{counts}{_impacted_block(row)}'
         f'{_undetermined_block(row)}</td>'
         "</tr>"
     )
 
 
-def _table(rows):
+def _table(rows, scopes=None):
+    """Three columns. The second is Cisco's stated scope; the third is the reader's own fleet.
+
+    The third column's title says "Your impacted devices" rather than "Impacted products" because
+    the two headings would otherwise be near-synonyms for very different things, and the mistake that
+    invites — reading Cisco's generic scope as a finding about your own estate — is the one worth
+    designing out (spec 009 FR-005, FR-006).
+    """
     head = ('<thead><tr><th class="sortable" data-sort="severity">Advisory</th>'
-            '<th>Published</th>'
-            '<th class="sortable" data-sort="impacted">Impacted products</th></tr></thead>')
-    body = "\n".join(_row_html(row, i) for i, row in enumerate(rows))
+            '<th>Affected Products</th>'
+            '<th class="sortable" data-sort="impacted">Your impacted devices</th></tr></thead>')
+    body = "\n".join(_row_html(row, i, scopes) for i, row in enumerate(rows))
     return f'<table id="advisories">\n{head}\n<tbody>\n{body}\n</tbody>\n</table>'
+
+
+def _provenance_html():
+    """Says once, in the report, whose statement the middle column carries (spec 009 FR-007)."""
+    return ('<p class="affnote"><strong>Affected Products</strong> is Cisco\'s own published '
+            'statement about each advisory — what Cisco says the advisory applies to, and which '
+            'Cisco products it has confirmed are not vulnerable. It is reproduced in Cisco\'s '
+            'words and is <em>not</em> a finding about your inventory. Your inventory is the '
+            '<strong>Your impacted devices</strong> column.</p>')
 
 
 # --------------------------------------------------------------------------- #
@@ -190,6 +304,10 @@ def _header_html(bundle, totals, generated_at, inventory_file):
         ("Undetermined", str(totals.get("devices_undetermined", 0))),
         ("Questions asked", str(totals.get("questions_asked") or "—")),
         ("Advisories in bundle", str(len(bundle))),
+        # Stated even when zero (spec 009 FR-030). A stated zero is evidence that every scope
+        # statement was obtained; an omitted zero is just an absence, and a reader cannot tell an
+        # absence from an oversight.
+        ("Scope statements missing", str(totals.get("scope_missing", 0))),
     ]
     cells = "".join(f'<div class="fact"><dt>{esc(label)}</dt><dd>{esc(value)}</dd></div>'
                     for label, value in facts)
@@ -254,6 +372,37 @@ def _scope_appendix(bundle):
             f'<p>Read from {esc(bundle.url)} at run time. Advisory facts shown above come '
             'from Cisco\'s advisory API, never from that page.</p>'
             f'<ol class="scopelist">{items}</ol></section>')
+
+
+def _revision_appendix(rows, scopes):
+    """Which revision of each Cisco document the scope statements came from (spec 009 FR-035).
+
+    Cisco revises advisories after publication, so two reports can legitimately disagree. Recording
+    the revision is what lets a reader tell which one they are holding.
+    """
+    if not scopes:
+        return ""
+    entries = []
+    for row in rows:
+        scope = scopes.get(row.advisory_id)
+        if scope is None:
+            revision, note = "—", "not retrieved"
+        elif scope.fully_available:
+            revision, note = (scope.revision or "not stated"), "both statements"
+        else:
+            missing = [s.title for s in scope.statements if not s.available]
+            revision = scope.revision or "—"
+            note = "unavailable: " + ", ".join(missing)
+        entries.append(f"<tr><td>{esc(row.advisory_id)}</td>"
+                       f"<td>{esc(revision)}</td><td>{esc(note)}</td></tr>")
+    return ('<section class="appendix"><h2>Scope statement provenance</h2>'
+            "<p>The two Affected Products statements come from Cisco's published advisory document "
+            "for each advisory, located by following the pointer Cisco's advisory API returns. "
+            "Cisco revises advisories after publication; the revision read at run time is recorded "
+            "here so two reports can be told apart.</p>"
+            '<div class="tscroll"><table class="plain"><thead><tr><th>Advisory</th>'
+            "<th>Document revision</th><th>Statements</th></tr></thead>"
+            f'<tbody>{"".join(entries)}</tbody></table></div></section>')
 
 
 def _device_index(rows, devices):
@@ -355,7 +504,14 @@ table.table-fixed .idlist a { overflow-wrap: normal; word-break: keep-all; }
 .col-count { width: 9%; }
 .col-which { width: 40%; }
 .col-why   { width: 49%; }
-.c-adv { width: 30%; } .c-date { width: 12%; white-space: nowrap; }
+/* Explicit widths on all three columns so expanding one row's disclosure cannot reflow another's
+   (spec 009 FR-033) — the same reason the appendix tables were made fixed. Without them, opening a
+   long scope statement shifts the neighbouring rows sideways at exactly the moment a reader is
+   comparing them. The 12% the old Published column held goes to Affected Products. */
+#advisories { table-layout: fixed; }
+/* All three stated explicitly and summing to 100%. Leaving the last one implicit would work, but a
+   later edit to either of the others would move it silently. */
+.c-adv { width: 30%; } .c-aff { width: 34%; } .c-prod { width: 36%; }
 .advid { font-weight: 600; margin-top: .3rem; font-family: ui-monospace, SFMono-Regular,
          Menlo, monospace; font-size: .85rem; }
 .advtitle { color: #555; font-size: .85rem; margin-top: .15rem; }
@@ -367,6 +523,27 @@ table.table-fixed .idlist a { overflow-wrap: normal; word-break: keep-all; }
 .sev-critical { color: #7a1512; } .sev-high { color: #a3231d; }
 .sev-medium { color: #8a5a00; } .sev-low { color: #4a5a6a; }
 .cvss { font-size: .75rem; color: #6b7076; margin-left: .3rem; }
+/* The relocated publication date: subordinate to the score it sits beside, and allowed to wrap so a
+   narrow window does not force a horizontal scroll on every row. */
+.pubdate { font-size: .72rem; color: #6b7076; margin-left: .3rem; }
+.pubval { white-space: nowrap; }
+/* Affected Products — Cisco's own words. No meaning is carried by colour alone (FR-034): the
+   sub-heading is distinguished by weight, and unavailability is stated in words. */
+.aff { margin-bottom: .55rem; }
+.aff:last-child { margin-bottom: 0; }
+.aff-head { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+            color: #1f4e78; font-weight: 700; border-bottom: 1px solid #e6e6e8;
+            padding-bottom: .1rem; margin-bottom: .25rem; }
+.aff-line { font-size: .82rem; line-height: 1.45; overflow-wrap: break-word; }
+.aff-sub { font-size: .82rem; font-weight: 700; color: #333; margin-top: .3rem;
+           overflow-wrap: break-word; }
+.aff-gap { height: .45rem; }
+.aff-more > summary { cursor: pointer; font-size: .78rem; color: #1f4e78; margin-top: .3rem; }
+.aff-more[open] > summary { margin-bottom: .2rem; }
+.aff-unavail { padding: .4rem .55rem; border-radius: 4px; background: #fff6e0;
+               border: 1px solid #e8cf94; color: #6b4c00; font-size: .8rem; }
+.affnote { margin: 0 0 .75rem; padding: .55rem .7rem; border-radius: 4px; background: #eef4fa;
+           border: 1px solid #cadcee; color: #234; font-size: .85rem; max-width: 100ch; }
 .scope { font-size: .8rem; color: #6b7076; }
 .counts { display: flex; gap: .6rem; flex-wrap: wrap; margin: .25rem 0 .45rem;
           font-size: .78rem; }
@@ -506,6 +683,10 @@ BUNDLE_COVERAGE_NOTES = COVERAGE_NOTES + (
     "Undetermined is not a statement of safety, and it is not \"probably fine\". It means "
     "Cisco could not be asked about that device at all, so whether a given advisory "
     "affects it is unknown.",
+    "The Affected Products column reproduces Cisco's own published statements about each "
+    "advisory, in Cisco's words. It describes what Cisco says the advisory applies to — not "
+    "what was found in this inventory. Where a statement could not be retrieved the column says "
+    "so; that is not a statement that no products are affected.",
 )
 
 
@@ -519,15 +700,26 @@ def _coverage_html():
 # --------------------------------------------------------------------------- #
 # Render / write
 # --------------------------------------------------------------------------- #
-def render(bundle, rows, devices, totals, generated_at=None, inventory_file=None):
-    """Render the bundle-scoped report as a string."""
+def render(bundle, rows, devices, totals, generated_at=None, inventory_file=None,
+           scopes=None):
+    """Render the bundle-scoped report as a string.
+
+    `scopes` is `{advisory_id: csaf.AdvisoryScope}`. Omitting it does not omit the column: every
+    cell renders as explicitly unavailable instead, so a caller that never retrieved cannot produce
+    a report a reader would take as "Cisco affects no products" (spec 009 FR-026).
+    """
     title = f"Cisco Advisory Impact Report — bundle {bundle.bundle_id}"
+    totals = dict(totals or {})
+    totals.setdefault("scope_missing",
+                      csaf.missing_count(scopes, [r.advisory_id for r in rows]))
     body = "\n".join([
         _header_html(bundle, totals, generated_at, inventory_file),
+        _provenance_html(),
         _controls(rows),
-        _table(rows),
+        _table(rows, scopes),
         _undetermined_appendix(devices),
         _device_index(rows, devices),
+        _revision_appendix(rows, scopes),
         _scope_appendix(bundle),
         _coverage_html(),
     ])
@@ -535,24 +727,26 @@ def render(bundle, rows, devices, totals, generated_at=None, inventory_file=None
 
 
 def write_report(bundle, rows, devices, totals, output_dir="output",
-                 generated_at=None, inventory_file=None, now=None):
+                 generated_at=None, inventory_file=None, now=None, scopes=None):
     """Write the bundle-scoped report and return the path written."""
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     path = report_path(directory, bundle.bundle_id, now=now)
     path.write_text(
         render(bundle, rows, devices, totals,
-               generated_at=generated_at, inventory_file=inventory_file),
+               generated_at=generated_at, inventory_file=inventory_file, scopes=scopes),
         encoding="utf-8")
     return path
 
 
 def build_and_write(bundle, devices, records=None, output_dir="output",
                     questions_asked=None, partial_cause=None,
-                    generated_at=None, inventory_file=None, now=None):
+                    generated_at=None, inventory_file=None, now=None, scopes=None):
     """Convenience wrapper: build rows and totals, then write. Used by the terminal flow."""
     rows = b.build_rows(bundle.advisory_ids, devices, records=records)
     totals = b.run_totals(bundle.advisory_ids, devices,
                           questions_asked=questions_asked, partial_cause=partial_cause)
+    totals["scope_missing"] = csaf.missing_count(scopes, bundle.advisory_ids)
     return write_report(bundle, rows, devices, totals, output_dir=output_dir,
-                        generated_at=generated_at, inventory_file=inventory_file, now=now)
+                        generated_at=generated_at, inventory_file=inventory_file, now=now,
+                        scopes=scopes)

@@ -90,6 +90,14 @@ Verified across all 25 reference-bundle documents:
 | Reference bundle | 12,579,885 B | 423,632 B (**3.4%**) |
 | Largest advisory | 1,740,490 B | 22,931 B |
 
+**3.4% is the floor, not the measured transfer.** It is the size of the `document` objects themselves.
+A chunked reader necessarily over-reads by up to one chunk per document, so the delivered figure sits
+a little above it: a live 6-advisory run measured **131,072 B against 2,527,829 B — 5.2%** — at a 16
+KB chunk size, with all 6 advisories yielding both statements in 0.48 s each. The gap is chunk
+granularity and nothing else; it narrows as documents get larger, because the fixed overhead is
+amortised. Either way the saving is ~95%, and the constraint it removes — 12.9 MB per bundle review
+over a corporate proxy — is gone.
+
 Verified live: three advisories read in 16,384 / 32,768 / 32,768 B in 0.29–0.46 s, with matching
 identity and both statements present. Re-verified against the largest advisory with a hostile
 997-byte chunk size: 22,931 B, text intact.
