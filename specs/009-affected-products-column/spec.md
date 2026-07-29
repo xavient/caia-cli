@@ -56,7 +56,8 @@ An analyst works down 25 rows. Most scope statements are short; several run to 2
 
 **Acceptance Scenarios**:
 
-1. **Given** a statement long enough to be collapsed, **When** the analyst reads the cell, **Then** the visible portion shows every sub-heading with its opening paragraph — or the opening paragraph alone where the statement has no sub-headings — and a control indicating that more text exists.
+1. **Given** a statement long enough to be collapsed, **When** the analyst reads the cell, **Then** the visible portion shows the statement's leading scope claim in full, followed by the title of every sub-heading it contains, and a control indicating that more text exists.
+1a. **Given** a statement whose sub-headings name diagnostic procedures rather than products — and whose scope claim therefore sits above the first sub-heading — **When** the analyst reads the extract, **Then** the scope claim is visible and no procedure section's text is shown in its place.
 2. **Given** the advisory with the longest scope statement in the bundle, **When** the report is scrolled, **Then** its row does not prevent neighbouring rows from being read.
 3. **Given** a collapsed statement, **When** the analyst searches the report for a phrase that appears only in its collapsed portion, **Then** the phrase is found in the document.
 4. **Given** a collapsed statement, **When** the report is printed or exported to PDF, **Then** no part of Cisco's text is absent from the output.
@@ -176,7 +177,8 @@ A reviewer, months later, needs to establish where the scope text came from and 
 
 **Layout and accessibility**
 
-- **FR-031**: Each statement MUST be rendered as a visible extract plus, where any text remains beyond that extract, a control that reveals the remainder and indicates that more text exists. The extract MUST be every sub-heading with its opening paragraph, or the opening paragraph alone where the statement has no sub-headings. A statement wholly contained in its extract MUST NOT carry a disclosure control, so the presence of the control always means text is hidden.
+- **FR-031**: Each statement MUST be rendered as a visible extract plus, where any text remains beyond that extract, a control that reveals the remainder and indicates that more text exists. The extract MUST comprise (a) all text preceding the statement's first sub-heading — the scope claim itself, including any conditions listed with it — and (b) the title of every sub-heading, as an outline of the sections the statement contains. Where a statement has no sub-heading, the extract is its opening paragraph. A statement wholly contained in its extract MUST NOT carry a disclosure control, so the presence of the control always means text is hidden.
+- **FR-048**: The extract MUST NOT omit the statement's leading scope claim, and MUST NOT present the content of one sub-heading as though it were the whole statement. Sub-headings are not reliably product names — across the reference bundle they name products in some advisories and diagnostic procedures in others — so the extract MUST NOT assume that a sub-heading's opening paragraph describes the advisory's scope.
 - **FR-032**: No part of Cisco's text may be truncated out of the file. Collapsed text MUST remain present in the document, findable by the reader's search, and present when the report is printed or exported.
 - **FR-033**: Expanding one row's statement MUST NOT reflow or resize any other row's columns.
 - **FR-034**: The report's existing expand-all control MUST also open these statements, and the column MUST remain legible in greyscale and in print, with no meaning carried by colour alone.
