@@ -123,6 +123,8 @@ A reviewer, months later, needs to establish where the scope text came from and 
 
 ### Functional Requirements
 
+*Identifiers are grouped thematically, not positionally. FR-043–FR-048 were added by clarification and planning and sit in the thematic group they belong to, so document order runs …FR-038, FR-047, FR-039… — search by identifier rather than scanning to the end.*
+
 **Publication date relocation**
 
 - **FR-001**: The bundle-scoped report MUST show each advisory's publication date inside the Advisory column, as a smaller labelled element positioned beside the CVSS score.
@@ -161,9 +163,9 @@ A reviewer, months later, needs to establish where the scope text came from and 
 - **FR-022**: Retrieval MUST be unauthenticated: it MUST NOT carry the API credentials.
 - **FR-023**: Retrieval MUST carry no inventory-derived data whatsoever — not a device name, and not the family, platform or release triple the advisory API is permitted. The only value sent is the advisory identifier.
 - **FR-024**: Retrieval MUST NOT consume the Cisco advisory API's request quota, and MUST NOT change the number of advisory-API requests a bundle review makes.
-- **FR-046**: Retrievals MUST be issued sequentially, separated by a small fixed courtesy delay, and MUST NOT be issued as a concurrent burst. Cisco publishes no request allowance for this host, so the product MUST NOT rely on one; the pacing MUST remain small enough to satisfy FR-039.
+- **FR-046**: Retrievals MUST be issued sequentially, separated by a fixed courtesy delay of **at least 150 ms and no more than 250 ms**, and MUST NOT be issued as a concurrent burst. Cisco publishes no request allowance for this host, so the product MUST NOT rely on one. The upper bound is set by FR-039: at 25 advisories, a 250 ms delay costs ~6 s of pacing on top of ~9 s of requests, or ~21% of a 72 s assessment, while a 400 ms delay would reach ~26% and breach the one-quarter budget.
 - **FR-025**: The product MUST NOT write any retrieved document to disk, and MUST NOT create a temporary folder for one.
-- **FR-043**: A retrieval that fails at the transport level — timeout, connection, TLS, or proxy error — MUST be retried exactly once after a short delay. A retrieval that completes but yields an empty body, unreadable content, or a document failing FR-020 MUST NOT be retried, because each of those outcomes is deterministic and a second attempt would fail identically. Total attempts per advisory MUST therefore never exceed two.
+- **FR-043**: A retrieval that fails at the transport level — timeout, connection, TLS, or proxy error — MUST be retried exactly once after a delay of at least the FR-046 courtesy interval. A retrieval that completes but yields an empty body, unreadable content, or a document failing FR-020 MUST NOT be retried, because each of those outcomes is deterministic and a second attempt would fail identically. Total attempts per advisory MUST therefore never exceed two.
 
 **Unavailability**
 
