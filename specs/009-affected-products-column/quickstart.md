@@ -129,7 +129,9 @@ Expected: **`HTTP 200, 0 bytes`**. This is why FR-027 forbids classifying on sta
 ## 6. Gates before the PR
 
 - [ ] `.venv/bin/python -m unittest discover -s tests` → `OK`.
-- [ ] Constitution bumped to **3.3.1** — `csaf` added to Principle VI's module enumeration.
+- [x] Constitution bumped to **3.3.1** — `csaf` added to Principle VI's module enumeration and to the
+      Consumers released-interface list. *(Done ahead of implementation; see the ordering note in that
+      amendment's Sync Impact Report.)*
 - [ ] `README.md` shared-surface table: `csaf.py` row added, `erp.py` row corrected (it currently
       claims to be the only module that talks to Cisco's Security Center).
 - [ ] `docs/index.html` consistent with `README.md`.

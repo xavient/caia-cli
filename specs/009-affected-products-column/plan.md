@@ -49,8 +49,9 @@ added to a report currently measured at 795 KB. Five modules touched, one added.
 
 ## Constitution Check
 
-*GATE: evaluated against constitution **3.3.0** (amended on this branch as this feature's
-prerequisite). Re-checked after Phase 1 — see the gate outcome below.*
+*GATE: evaluated against constitution **3.3.1** (both amendments enacted on this branch — 3.3.0 as
+this feature's prerequisite, 3.3.1 to name `csaf` once Phase 0 chose it). Re-checked after Phase 1 —
+see the gate outcome below.*
 
 | Principle / constraint | Verdict | Basis |
 | --- | --- | --- |
@@ -59,7 +60,7 @@ prerequisite). Re-checked after Phase 1 — see the gate outcome below.*
 | **III. CLI-First, Scriptable** | ✅ Pass | No new command, flag, or mode. The existing `--erp` path gains content. Nothing is reachable only interactively. |
 | **IV. Conservative & Traceable Analysis** | ✅ Pass | The column cannot influence any verdict, count, population, family derivation, ordering, filter or sort (FR-011). An unavailable statement renders as an explicit cause and never as an absence (FR-026, FR-044) — the same discipline as an undetermined device never reading as unaffected. Text is rendered faithfully under exactly two enumerated normalisations (FR-012–FR-016). |
 | **V. Secrets Hygiene & Data Locality** | ✅ Pass | Retrieval is unauthenticated (FR-022) and carries no inventory-derived data — not even the family/platform/release triple the advisory API is permitted (FR-023). No document reaches disk (FR-025). |
-| **VI. Headless Shared Surface** | ⚠️ **Amendment required** | `csaf` is a shared-surface module and must be added to Principle VI's enumeration. The *criterion* already covers it ("modules that … retrieve Cisco-published content a report attributes to Cisco", added in 3.3.0); only the name is missing. **PATCH: 3.3.0 → 3.3.1.** Tracked below. |
+| **VI. Headless Shared Surface** | ✅ Pass | `csaf` is named in the enumeration as of **3.3.1**, enacted on this branch once Phase 0 chose a new module. The criterion already covered it in 3.3.0, so the amendment added no obligation. `csaf` must print nothing, prompt for nothing, consult no working folder, write no file, and not exit the process (FR-038); progress goes through a caller-supplied callback (FR-047). |
 | **Source of truth** | ✅ Pass | Every advisory fact — title, severity, score, CVEs, publication date, fixing release, affected platform — still comes from the advisory API. The document contributes two statements plus an identity check and a revision, and nothing else (contract table, FR-021). |
 | **Scope selectors** | ✅ Pass | Untouched and not relied upon. The bundle page still supplies only membership and its own identity. |
 | **Advisory scope statements** (new in 3.3.0) | ✅ Pass | This is the permission the feature exercises. Bounded to the two statements, located via the API-supplied pointer, identity cross-checked, API wins on disagreement, faithfully rendered under enumerated normalisations. |
@@ -72,13 +73,18 @@ prerequisite). Re-checked after Phase 1 — see the gate outcome below.*
 
 ### Gate outcome
 
-**Pass, with two mandatory in-PR obligations.** Neither is a violation needing justification in
-Complexity Tracking; both are recorded work, and both were anticipated by 3.3.0's own follow-up note:
+**Pass, with one mandatory in-PR obligation remaining.**
 
-1. **Constitution 3.3.0 → 3.3.1** — add `csaf` to Principle VI's module enumeration. PATCH, because
-   the criterion already reaches the module; only the enumeration is being made accurate.
-2. **`README.md` + `docs/index.html`** — shared-surface table row added, `erp.py` description
-   corrected.
+- ✅ **Constitution 3.3.1 — done.** `csaf` added to Principle VI's module enumeration and to the
+  Consumers released-interface list. PATCH: the criterion already reached the module, so the amendment
+  added no obligation and widened no bound. This discharged 3.3.0's only outstanding follow-up item.
+- ⚠️ **`README.md` + `docs/index.html` — outstanding, by design.** The shared-surface table gains a
+  `csaf.py` row, and its `erp.py` row ("the only module that talks to Cisco's Security Center") must
+  be corrected. These belong to the commit that *adds* the module, not to the amendment: the
+  Documentation gate forbids either document describing a capability the tool does not have, and
+  `caia/csaf.py` does not exist yet. Both land in this same pull request.
+
+Neither is a violation needing justification in Complexity Tracking.
 
 Re-checked after Phase 1 design: no verdict changed. The design adds no dependency, no host, no
 command, and no path by which the new column can reach a verdict.
@@ -138,7 +144,7 @@ tests/
 └── test_bundle_flow.py             # + verdicts identical across retrieval success/partial/total
                                     #   failure; no disk writes; progress reported.
 
-.specify/memory/constitution.md      # 3.3.0 → 3.3.1 (Principle VI enumeration)
+.specify/memory/constitution.md      # DONE — 3.3.0 → 3.3.1 (Principle VI + Consumers enumerations)
 README.md                            # shared-surface table: + csaf.py, correct erp.py
 docs/index.html                      # mirrored
 VERSION                              # 4.2.1 → 4.3.0
@@ -180,7 +186,7 @@ on it.
 | 5 | `bundle_report` columns and cell rendering | Column titles, date relocation, headings, extract, disclosure, escaping-with-trailing-text |
 | 6 | `bundle_report` unavailability, header count, revision appendix | Never blank; zero stated; provenance recorded |
 | 7 | `analyzer` wiring + progress | Verdicts identical across success/partial/total retrieval failure; no silent pause |
-| 8 | Constitution 3.3.1, README, docs, VERSION | Documentation and versioning gates |
+| 8 | README, docs, VERSION (constitution 3.3.1 already enacted) | Documentation and versioning gates |
 
 Step 1 before step 2 is deliberate: the normalisation rules are the part a reviewer must trust, and
 they are provable from recorded text with no network at all.

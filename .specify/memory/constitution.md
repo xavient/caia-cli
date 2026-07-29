@@ -1,6 +1,67 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.3.0 → 3.3.1
+Rationale: Discharges the follow-up TODO 3.3.0 recorded against itself. 3.3.0 broadened Principle VI's
+           defining criterion to cover "modules that … retrieve Cisco-published content a report
+           attributes to Cisco", but could not name the module that would do so, because the design
+           decision had not been taken: naming one would have meant inventing a module before it
+           existed, letting a governance document pre-decide architecture.
+
+           Spec 009's Phase 0 research settled it. Retrieval of an advisory's published scope
+           statements lands in a new module, `caia/csaf.py`, rather than extending either existing
+           candidate, for reasons stronger than tidiness. `erp` is deliberately built with no route to
+           supplying an advisory fact — its own docstring states both the rule and the enforcement
+           ("the cheapest way to keep a rule is to leave no route to breaking it") — so putting
+           content retrieval inside it would dismantle a safeguard in order to avoid creating a file.
+           `psirt` owns the API credentials, which the Advisory scope statements bullet forbids a
+           scope request from carrying; hosting an unauthenticated path there would invert the
+           separation that prohibition exists to create.
+
+           So this amendment only makes the enumeration accurate. It adds no permission, widens no
+           bound, and changes no rule: every obligation now attaching to `csaf` already attached to it
+           under 3.3.0's criterion. That is a non-semantic refinement, hence PATCH.
+
+           Note on ordering: this names a module that does not yet exist in the codebase. That is
+           deliberate and matches 3.2.0, which added `erp` and `bundle` to the enumeration as a
+           prerequisite of the spec that created them. The amendment and the module land in one pull
+           request, so `main` never observes an inconsistent state. `README.md` and `docs/index.html`
+           are deliberately NOT updated here — the Documentation gate forbids describing a capability
+           the tool does not have, so the shared-surface table changes in the commit that adds the
+           module, still within the same pull request.
+
+Modified principles:
+  - VI. Headless Shared Surface (module enumeration extended from six to seven, adding `csaf`; no
+    change to the criterion, the obligations, or the public contract, all of which already covered it)
+Added sections: (none)
+Modified sections:
+  - Technology & Data Constraints → Consumers (the released-interface enumeration now names all seven)
+Removed sections: (none)
+
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ aligned (Constitution Check resolves gates dynamically)
+  - .specify/templates/spec-template.md ✅ aligned (no constitution references)
+  - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
+  - .specify/templates/checklist-template.md ✅ aligned (no constitution references)
+  - .claude/skills/speckit-*/SKILL.md ✅ aligned (reference the constitution generically)
+  - README.md ⚠️ pending by design — the shared-surface table gains a `csaf.py` row and its `erp.py`
+    row ("the only module that talks to Cisco's Security Center") must be corrected, in the commit
+    that adds the module rather than this one (see the ordering note above)
+  - docs/index.html ⚠️ pending by design — same commit, to the extent it describes the sources read
+
+Follow-up TODOs: none. This discharges 3.3.0's only outstanding item.
+
+Previous version 3.3.0 (2026-07-28): enacted as a prerequisite of BRD-006. Added the Advisory scope
+statements bullet admitting Cisco's per-advisory published CSAF document for two named statements
+only, located by the API-supplied `csafUrl`, with an identity cross-check, API-wins conflict
+resolution, and a faithful-rendering obligation; extended the Networking bullet to that resource;
+stated that Scope selectors is not relaxed by it; and added a per-normalisation Tests obligation.
+MINOR.
+-->
+
+<!--
+Superseded Sync Impact Report (3.2.0 → 3.3.0), retained for history
+==================
 Version change: 3.2.0 → 3.3.0
 Rationale: Enacted as a prerequisite of BRD-006 (affected-product scope in the bundle-scoped report),
            which shows, beside each advisory in a reviewed bundle, Cisco's own published statements of
@@ -91,6 +152,8 @@ Templates requiring updates:
 Follow-up TODOs: if the feature introduces a new module for advisory-document retrieval, Principle
 VI's module enumeration MUST be extended in the pull request that adds it — a PATCH amendment carried
 as a feature task rather than amendment debt, mirroring how 3.2.0 handled its README item.
+  → DISCHARGED in 3.3.1: spec 009's research chose a new module, `csaf`, and the enumeration was
+    extended accordingly.
 
 Previous version 3.2.0 (2026-07-28): enacted as a prerequisite of spec 008 (bundle-scoped impact
 reporting). Admitted `sec.cloudapps.cisco.com` for bundle resolution, added the Scope selectors
@@ -332,7 +395,7 @@ nothing about who runs it or where.
 ### VI. Headless Shared Surface
 The modules that produce a verdict, determine the scope one is produced for, or retrieve
 Cisco-published content a report attributes to Cisco — `assessment`,
-`matching`, `psirt`, `inventory`, `erp`, and `bundle` — are this
+`matching`, `psirt`, `inventory`, `erp`, `bundle`, and `csaf` — are this
 package's **shared surface** and MUST remain callable without a terminal. They MUST NOT print,
 prompt, consult the current working folder, write a file, or exit the process; the caller supplies
 the credentials, the inventory, and whatever progress reporting it wants. Terminal behaviour —
@@ -453,7 +516,8 @@ data-quality problem when the real cause was a rejected credential.
   package index); the tool orchestrates this rather than overlaying files in place. Adding
   any further external endpoint the analyzer itself contacts remains a reviewed change.
 - Consumers: this package is both the `caia` command and an importable library. The shared surface
-  defined in Principle VI — `assessment`, `matching`, `psirt`, `inventory`, `erp`, and `bundle` — is
+  defined in Principle VI — `assessment`, `matching`, `psirt`, `inventory`, `erp`, `bundle`, and
+  `csaf` — is
   therefore a **released interface** — a consumer depends on a published
   release of it, never on a branch — so that surface MUST be documented in `README.md` and its
   changes MUST drive the version bump (see the versioning gate below). Modules outside the shared
@@ -531,4 +595,4 @@ Compliance is verified at review time. Dependent Spec Kit artifacts (plan, spec,
 tasks templates and their generated documents) MUST remain consistent with the principles
 above; the Constitution Check in the planning workflow enforces this on each feature.
 
-**Version**: 3.3.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-28
+**Version**: 3.3.1 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-28
