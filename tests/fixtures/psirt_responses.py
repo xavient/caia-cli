@@ -122,7 +122,12 @@ def advisory(advisory_id="cisco-sa-asaftd-cmd-inj-ZJV8Wysm",
         "publicationUrl":
             "https://sec.cloudapps.cisco.com/security/center/content/"
             f"CiscoSecurityAdvisory/{advisory_id}",
-        "csafUrl": "https://sec.cloudapps.cisco.com/security/center/contentjson/x.json",
+        # The live API returns a per-advisory path. Spec 009 follows this pointer and verifies the
+        # document it fetches identifies the advisory asked for, so a placeholder that does not
+        # encode the identifier would be rejected as a mismatch — correctly, but for the wrong
+        # reason in a test.
+        "csafUrl": ("https://sec.cloudapps.cisco.com/security/center/contentjson/"
+                    f"CiscoSecurityAdvisory/{advisory_id}/csaf/{advisory_id}.json"),
         "sir": sir,
         "status": "Final",
         "version": "1.0",

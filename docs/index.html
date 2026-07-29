@@ -405,12 +405,16 @@
           bundled publications. Paste the Event Response link at the prompt, or skip the
           prompt:
           <pre>caia --erp ERP-75736</pre>
-          The report flips to <b>one row per advisory in that bundle</b>: the advisory, its
-          publication date, and which of your products it impacts with the release that fixes
-          them. Advisories that hit nothing still get a row. Firewalls that could not be
-          checked appear in every row they might belong to, marked <em>undetermined</em> — never
-          counted as unaffected. The report states how many advisories the bundle filter left
-          out, so it can't be mistaken for a whole-fleet assessment.
+          The report flips to <b>one row per advisory in that bundle</b>: the advisory with its
+          publication date, <b>what Cisco says the advisory affects</b> — Cisco's own
+          <em>Vulnerable Products</em> and <em>Products Confirmed Not Vulnerable</em> statements,
+          reproduced in Cisco's words — and which of your devices it impacts with the release
+          that fixes them. Advisories that hit nothing still get a row. Firewalls that could not
+          be checked appear in every row they might belong to, marked <em>undetermined</em> —
+          never counted as unaffected. Where Cisco's scope statement could not be retrieved the
+          report says so and why; that is never shown as "nothing affected". The report states
+          how many advisories the bundle filter left out, so it can't be mistaken for a
+          whole-fleet assessment.
         </li>
         <li>
           <b>Stay up to date</b> — check your version and update via uv:

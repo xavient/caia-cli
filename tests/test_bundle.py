@@ -16,16 +16,24 @@ from caia import matching as m
 
 
 def advisory(advisory_id, sir="Critical", cvss="10.0", cves=None, products=None,
-             fixes=("7.4.4",), published="2026-03-04T16:00:00"):
+             fixes=("7.4.4",), published="2026-03-04T16:00:00", title=None):
     return {
         "advisoryId": advisory_id,
-        "advisoryTitle": f"Title for {advisory_id}",
+        # Shaped like Cisco's own `advisoryTitle` — the human-readable name of the
+        # vulnerability, which is what the report's advisory column shows beneath the
+        # identifier. A placeholder such as "Title for <id>" makes a rendered report look as
+        # though the line were a duplicate of the identifier, which it is not.
+        "advisoryTitle": title or (
+            "Cisco Secure Firewall Management Center Software Authentication Bypass "
+            "Vulnerability"),
         "sir": sir,
         "cvssBaseScore": cvss,
         "cves": list(cves or ["CVE-2026-20079"]),
         "firstPublished": published,
         "publicationUrl": f"https://sec.cloudapps.cisco.com/{advisory_id}",
         "productNames": list(products or []),
+        "csafUrl": ("https://sec.cloudapps.cisco.com/security/center/contentjson/"
+                    f"CiscoSecurityAdvisory/{advisory_id}/csaf/{advisory_id}.json"),
         "platforms": [{"name": "Appliances",
                        "firstFixes": [{"name": f} for f in fixes]}],
     }
@@ -288,6 +296,74 @@ class HeadlessProperty(unittest.TestCase):
         before = [dict(d) for d in devices]
         b.build_rows([FMC_ADV, ASA_ADV, BOTH_ADV, "cisco-sa-unknown"], devices)
         self.assertEqual([dict(d) for d in devices], before)
+
+
+class CsafUrl(unittest.TestCase):
+    """The document location is read from Cisco's record, never constructed (spec 009 FR-019)."""
+
+    def test_row_exposes_the_url_the_record_carries(self):
+        row = b.build_row(FMC_ADV, fleet())
+        self.assertTrue(row.csaf_url.endswith(f"{FMC_ADV}.json"))
+        self.assertIn("/contentjson/", row.csaf_url)
+
+    def test_row_without_a_record_has_no_url_rather_than_a_guessed_one(self):
+        row = b.build_row("cisco-sa-not-in-any-result", fleet())
+        self.assertEqual(row.csaf_url, "")
+
+    def test_a_record_lacking_the_field_yields_empty_not_a_derived_url(self):
+        record = advisory(FMC_ADV)
+        record.pop("csafUrl")
+        row = b.Row(FMC_ADV, record, ("fmc",), [], [], [], [])
+        self.assertEqual(row.csaf_url, "")
+
+
+class ScopeTargets(unittest.TestCase):
+
+    def test_every_bundle_advisory_gets_an_entry(self):
+        ids = [FMC_ADV, ASA_ADV, BOTH_ADV, "cisco-sa-impacts-nothing"]
+        targets = b.scope_targets(ids, fleet())
+        self.assertEqual(list(targets), ids)
+
+    def test_an_advisory_with_no_record_maps_to_empty_not_omitted(self):
+        """Omitting it would render a blank cell, and a blank cell reads as 'no products
+        affected' — the claim FR-026 exists to prevent."""
+        targets = b.scope_targets([FMC_ADV, "cisco-sa-impacts-nothing"], fleet())
+        self.assertTrue(targets[FMC_ADV])
+        self.assertEqual(targets["cisco-sa-impacts-nothing"], "")
+
+    def test_a_zero_impact_advisory_uses_its_separately_fetched_record(self):
+        clean = "cisco-sa-impacts-nothing"
+        targets = b.scope_targets([clean], fleet(), records={clean: advisory(clean)})
+        self.assertTrue(targets[clean].endswith(f"{clean}.json"))
+
+    def test_does_not_mutate_the_callers_devices(self):
+        devices = fleet()
+        before = [dict(d) for d in devices]
+        b.scope_targets([FMC_ADV, ASA_ADV, "cisco-sa-unknown"], devices)
+        self.assertEqual([dict(d) for d in devices], before)
+
+    def test_prints_nothing(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            b.scope_targets([FMC_ADV], fleet())
+        self.assertEqual(out.getvalue() + err.getvalue(), "")
+
+    def test_scope_never_changes_the_accounting_invariant(self):
+        """Scope is context, not a determination. Adding it must leave every row's arithmetic
+        exactly as spec 008 left it (spec 009 FR-011, SC-011)."""
+        devices = fleet()
+        rows = b.build_rows([FMC_ADV, ASA_ADV, BOTH_ADV], devices)
+        b.scope_targets([FMC_ADV, ASA_ADV, BOTH_ADV], devices)
+        for row in rows:
+            self.assertTrue(row.accounts(), f"{row.advisory_id} stopped accounting")
+
+    def test_ordering_is_unchanged_by_scope_targets(self):
+        devices = fleet()
+        ids = [FMC_ADV, ASA_ADV, BOTH_ADV]
+        before = [r.advisory_id for r in b.build_rows(ids, devices)]
+        b.scope_targets(ids, devices)
+        after = [r.advisory_id for r in b.build_rows(ids, devices)]
+        self.assertEqual(before, after)
 
 
 if __name__ == "__main__":  # pragma: no cover

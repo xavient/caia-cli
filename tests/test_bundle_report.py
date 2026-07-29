@@ -14,8 +14,10 @@ from pathlib import Path
 
 from caia import bundle as b
 from caia import bundle_report as br
+from caia import csaf
 from caia import erp
 from caia import matching as m
+from tests.fixtures import csaf_documents as F
 from tests.fixtures import erp_pages as fx
 from tests.test_bundle import ASA_ADV, BOTH_ADV, FMC_ADV, advisory, device, fleet
 
@@ -27,7 +29,7 @@ def a_bundle(advisory_ids=(FMC_ADV, ASA_ADV, BOTH_ADV), title=fx.BUNDLE_TITLE):
 
 
 def rendered(devices=None, bundle=None, records=None, questions_asked=32,
-             partial_cause=None):
+             partial_cause=None, scopes=None):
     devices = fleet() if devices is None else devices
     bundle = bundle or a_bundle()
     records = records if records is not None else {
@@ -37,7 +39,23 @@ def rendered(devices=None, bundle=None, records=None, questions_asked=32,
     totals = b.run_totals(bundle.advisory_ids, devices,
                           questions_asked=questions_asked, partial_cause=partial_cause)
     return br.render(bundle, rows, devices, totals,
-                     generated_at=None, inventory_file="inventory.xlsx"), rows
+                     generated_at=None, inventory_file="inventory.xlsx",
+                     scopes=scopes), rows
+
+
+def scope_of(advisory_id, vulnerable, not_vulnerable, revision="1.0.0"):
+    """An AdvisoryScope built from raw Cisco-shaped text, as retrieval would produce it."""
+    return csaf.AdvisoryScope(
+        advisory_id,
+        csaf.statement(csaf.VULNERABLE_TITLE, vulnerable),
+        csaf.statement(csaf.NOT_VULNERABLE_TITLE, not_vulnerable),
+        revision)
+
+
+def worked_scopes(advisory_ids=(FMC_ADV, ASA_ADV, BOTH_ADV)):
+    """Every advisory carrying the recorded worked-example statements."""
+    return {a: scope_of(a, F.WORKED_EXAMPLE_VULNERABLE, F.WORKED_EXAMPLE_NOT_VULNERABLE)
+            for a in advisory_ids}
 
 
 class Structure(unittest.TestCase):
@@ -398,6 +416,410 @@ class Determinism(unittest.TestCase):
         one, _ = rendered(devices=devices)
         two, _ = rendered(devices=devices)
         self.assertEqual(one, two)
+
+
+# --------------------------------------------------------------------------- #
+# Columns (spec 009 FR-001 - FR-006)
+# --------------------------------------------------------------------------- #
+class Columns(unittest.TestCase):
+
+    def test_the_three_column_titles(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn(">Advisory</th>", html)
+        self.assertIn(">Affected Products</th>", html)
+        self.assertIn(">Your impacted devices</th>", html)
+
+    def test_no_published_column_remains(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertNotIn(">Published</th>", html)
+        self.assertNotIn('class="c-date"', html)
+
+    def test_third_column_is_not_titled_impacted_products(self):
+        """Two adjacent near-synonyms is the confusion this rename removes (FR-006)."""
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertNotIn(">Impacted products</th>", html)
+
+    def test_publication_date_sits_beside_the_cvss_score(self):
+        html, _ = rendered(scopes=worked_scopes())
+        match = re.search(r'<span class="cvss">CVSS [^<]*</span>\s*'
+                          r'<span class="pubdate">published '
+                          r'<span class="pubval">([^<]*)</span></span>', html)
+        self.assertIsNotNone(match, "the date is not rendered next to the score")
+        self.assertEqual(match.group(1), "2026-03-04T16:00:00")
+
+    def test_the_date_is_ciscos_value_not_a_trimmed_one(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn('<span class="pubval">2026-03-04T16:00:00</span>', html)
+
+    def test_the_timestamp_cannot_break_across_lines(self):
+        """`published 2026-03-` / `04T16:00:00` reads as two different facts."""
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn(".pubval { white-space: nowrap; }", html)
+
+    def test_an_advisory_without_a_date_says_so_rather_than_inventing_one(self):
+        record = advisory(FMC_ADV)
+        record["firstPublished"] = ""
+        devices = [device("FW-1", "fmc", advisories=[record])]
+        html, _ = rendered(devices=devices, bundle=a_bundle(advisory_ids=(FMC_ADV,)),
+                           records={}, scopes=worked_scopes((FMC_ADV,)))
+        self.assertIn("publication date not stated", html)
+        # Scoped to the row: the bundle header legitimately carries the *bundle's* own
+        # publication date, which is not the advisory's.
+        cell = html.split('<td class="c-aff">')[0].split("<tbody>")[1]
+        self.assertNotIn('<span class="pubdate">published', cell)
+
+
+# --------------------------------------------------------------------------- #
+# The Affected Products cell (FR-007 - FR-009, FR-017)
+# --------------------------------------------------------------------------- #
+class AffectedProductsCell(unittest.TestCase):
+
+    def test_both_statements_appear_under_their_own_headings_vulnerable_first(self):
+        html, _ = rendered(scopes=worked_scopes())
+        first = html.index(f'<div class="aff-head">{csaf.VULNERABLE_TITLE}</div>')
+        second = html.index(f'<div class="aff-head">{csaf.NOT_VULNERABLE_TITLE}</div>')
+        self.assertLess(first, second)
+
+    def test_ciscos_words_are_rendered(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn("This vulnerability affects Cisco Secure FMC Software, regardless of "
+                      "device configuration.", html)
+        self.assertIn("Cloud-Delivered FMC (cdFMC)", html)
+
+    def test_navigational_sentence_is_absent_and_substantive_one_is_present(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertNotIn("see the Fixed Software section of this advisory", html)
+        self.assertIn("Only products listed in the Vulnerable Products section of this advisory",
+                      html)
+
+    def test_every_advisory_has_a_cell_including_ones_impacting_nothing(self):
+        clean = "cisco-sa-impacts-nothing"
+        bundle = a_bundle(advisory_ids=(FMC_ADV, clean))
+        html, rows = rendered(bundle=bundle, records={clean: advisory(clean)},
+                              scopes=worked_scopes((FMC_ADV, clean)))
+        self.assertEqual(html.count(f'<div class="aff-head">{csaf.VULNERABLE_TITLE}</div>'),
+                         len(rows))
+
+    def test_the_column_states_it_is_ciscos_statement_not_a_finding_about_your_fleet(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn("is Cisco's own published statement", html)
+        self.assertIn("not</em> a finding about your inventory", html)
+
+    def test_a_product_list_stays_one_item_per_line(self):
+        html, _ = rendered(scopes=worked_scopes())
+        for product in ("Cloud-Delivered FMC (cdFMC)",
+                        "Secure Firewall Threat Defense (FTD) Software"):
+            self.assertIn(f'<div class="aff-line">{product}</div>', html)
+
+    def test_sub_headings_are_marked_up_differently_from_body_text(self):
+        scopes = {FMC_ADV: scope_of(FMC_ADV, F.PRODUCT_HEADINGS_VULNERABLE,
+                                   F.PRODUCT_HEADINGS_NOT_VULNERABLE)}
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes=scopes)
+        self.assertIn('<div class="aff-sub">Cisco IOS XE Software</div>', html)
+
+    def test_no_other_cisco_note_is_rendered(self):
+        """The document also carries Summary, Fixed Software and a legal disclaimer (FR-010)."""
+        html, _ = rendered(scopes=worked_scopes())
+        for note in F.WORKED_EXAMPLE_OTHER_NOTES:
+            self.assertNotIn(note["text"][:50], html)
+
+
+# --------------------------------------------------------------------------- #
+# Escaping (FR-018, SC-005)
+# --------------------------------------------------------------------------- #
+class Escaping(unittest.TestCase):
+    """The failure this guards against is text DISAPPEARING, not text looking wrong.
+
+    An unescaped `<interface_name>` is treated by a browser as an unknown tag: the placeholder and
+    everything up to the next `>` vanish, with nothing to show the report is incomplete. A test that
+    only checks the placeholder is present would pass while the report silently omitted Cisco's
+    scope, so each of these asserts on the text that FOLLOWS the placeholder.
+    """
+
+    def _html_with(self, text):
+        scopes = {FMC_ADV: scope_of(FMC_ADV, text, "Nothing else is affected.")}
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes=scopes)
+        return html
+
+    def test_cli_placeholder_and_the_text_after_it_both_survive(self):
+        html = self._html_with(
+            "crypto ikev2 enable <interface_name> and then reload the device.")
+        self.assertIn("&lt;interface_name&gt;", html)
+        self.assertIn("and then reload the device.", html)
+        self.assertNotIn("<interface_name>", html)
+
+    def test_interface_path_written_with_angle_brackets_survives(self):
+        html = self._html_with(
+            "Enabled from Devices > VPN > Remote Access in the FMC console, as shown.")
+        self.assertIn("Devices &gt; VPN &gt; Remote Access", html)
+        self.assertIn("as shown.", html)
+
+    def test_ampersand_is_escaped(self):
+        html = self._html_with("Policy A & B applies to this release.")
+        self.assertIn("A &amp; B applies to this release.", html)
+
+    def test_recorded_statement_with_raw_angle_brackets_loses_no_trailing_text(self):
+        scopes = {FMC_ADV: scope_of(FMC_ADV, F.ANGLE_BRACKETS_VULNERABLE,
+                                    F.ANGLE_BRACKETS_NOT_VULNERABLE)}
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes=scopes)
+        # The recorded statement ends well after its last `<…>` placeholder. If escaping were
+        # missing, a browser would eat the tail — so assert the tail is in the document.
+        tail = csaf.statement("t", F.ANGLE_BRACKETS_VULNERABLE).text().split("\n")[-1]
+        self.assertIn(br.esc(tail), html)
+        self.assertNotIn("<interface_name>", html)
+        self.assertNotIn("<IPv4_address>", html)
+
+    def test_statement_content_cannot_alter_structure_or_execute(self):
+        hostile = ('<script>alert(1)</script> and <img src=x onerror=alert(2)> '
+                   'and </td></tr><tr><td>injected')
+        html = self._html_with(hostile)
+        # Asserted inside the cell: the report legitimately emits its own <script> block for the
+        # filter and sort controls, so a document-wide check would fail on the report's own code
+        # while telling us nothing about the statement.
+        cell = html.split('<td class="c-aff">')[1].split("</td>")[0]
+        self.assertNotIn("<script", cell)
+        self.assertNotIn("<img", cell)
+        self.assertNotIn("</td>", cell)
+        self.assertNotIn("<tr>", cell)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", cell)
+        self.assertIn("onerror=alert(2)&gt;", cell)
+        # Only one row exists, so an injected </tr><tr> would have created a second.
+        self.assertEqual(html.count("<tr data-severity="), 1)
+
+    def test_a_hostile_cause_cannot_reach_the_document_unescaped(self):
+        """Belt and braces: the cause set is closed, but the renderer escapes anyway."""
+        html, _ = rendered(scopes={FMC_ADV: csaf.unavailable_scope(FMC_ADV,
+                                                                  csaf.UNREACHABLE)})
+        self.assertIn("Cisco could not be reached to ask.", html)
+
+
+# --------------------------------------------------------------------------- #
+# Extract and disclosure (FR-031, FR-032, FR-048)
+# --------------------------------------------------------------------------- #
+class ExtractAndDisclosure(unittest.TestCase):
+
+    def _one(self, vulnerable):
+        scopes = {FMC_ADV: scope_of(FMC_ADV, vulnerable, "Nothing else is affected.")}
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes=scopes)
+        return html
+
+    def test_the_ruled_out_product_list_is_visible_not_hidden(self):
+        """The not-vulnerable statement's substance is the list, and it follows a boilerplate
+        opener. An unconditional extract showed the boilerplate and hid the list (FR-031)."""
+        scopes = {FMC_ADV: scope_of(FMC_ADV, F.WORKED_EXAMPLE_VULNERABLE,
+                                    F.WORKED_EXAMPLE_NOT_VULNERABLE)}
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes=scopes)
+        visible = html.split('<td class="c-aff">')[1].split('<details')[0]
+        for product in ("Cloud-Delivered FMC (cdFMC)",
+                        "Secure Firewall Adaptive Security Appliance (ASA) Software",
+                        "Secure Firewall Threat Defense (FTD) Software",
+                        "Security Cloud Control (SCC), formerly Defense Orchestrator"):
+            self.assertIn(product, visible)
+
+    def test_a_short_statement_carries_no_disclosure_at_all(self):
+        """So the control's presence always means text is hidden (FR-031)."""
+        html = self._one(F.WORKED_EXAMPLE_VULNERABLE)
+        # Asserted on the markup, not the class name: the class name also appears in the
+        # stylesheet, which sits above the table.
+        cell = html.split('<td class="c-aff">')[1].split("</td>")[0]
+        self.assertNotIn('<details class="aff-more">', cell)
+        self.assertNotIn("show full statement", cell)
+
+    def test_a_long_statement_shows_an_extract_and_a_disclosure(self):
+        html = self._one(F.PRODUCT_HEADINGS_VULNERABLE)
+        self.assertIn('<details class="aff-more">', html)
+        self.assertIn("show full statement", html)
+
+    def test_the_extract_leads_with_the_scope_claim_for_procedure_headings(self):
+        """The case that broke the original FR-031 rule — its scope claim sits above the first
+        sub-heading, and an extract built from heading bodies dropped it entirely."""
+        html = self._one(F.PROCEDURE_HEADINGS_VULNERABLE)
+        extract = html.split('<details class="aff-more">')[0]
+        self.assertIn("At the time of publication, this vulnerability affected Cisco products",
+                      extract)
+        self.assertNotIn("To determine if Snort 3 is running", extract)
+
+    def test_hidden_text_stays_in_the_document_for_search_and_print(self):
+        html = self._one(F.PRODUCT_HEADINGS_VULNERABLE)
+        hidden = html.split('<details class="aff-more">')[1]
+        self.assertIn("VBA macro decompression is not enabled by default.", hidden)
+        # And it is in the document as a whole, which is what browser search and print see.
+        self.assertIn("VBA macro decompression is not enabled by default.", html)
+
+    def test_no_content_is_lost_between_extract_and_remainder(self):
+        for text in (F.PRODUCT_HEADINGS_VULNERABLE, F.PROCEDURE_HEADINGS_VULNERABLE):
+            with self.subTest(text[:30]):
+                html = self._one(text)
+                for line in csaf.statement("t", text).text().split("\n"):
+                    if line.strip():
+                        self.assertIn(br.esc(line), html)
+
+    def test_the_expand_all_control_targets_these_disclosures(self):
+        html = self._one(F.PRODUCT_HEADINGS_VULNERABLE)
+        self.assertIn("querySelectorAll('details')", html)
+        self.assertIn('<details class="aff-more">', html)
+
+    def test_columns_have_fixed_widths_so_expanding_cannot_reflow_neighbours(self):
+        html = self._one(F.PRODUCT_HEADINGS_VULNERABLE)
+        self.assertIn("#advisories { table-layout: fixed; }", html)
+        for cls in (".c-adv", ".c-aff", ".c-prod"):
+            self.assertRegex(html, re.escape(cls) + r"\s*\{[^}]*width:")
+
+
+# --------------------------------------------------------------------------- #
+# Unavailability (FR-026 - FR-030, FR-044, FR-045, SC-002, SC-007, SC-012)
+# --------------------------------------------------------------------------- #
+class Unavailability(unittest.TestCase):
+
+    def test_every_cause_renders_a_distinct_sentence_in_words(self):
+        seen = set()
+        for cause in csaf.CAUSES:
+            with self.subTest(cause):
+                html, _ = rendered(scopes={a: csaf.unavailable_scope(a, cause)
+                                           for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+                sentence = br.CAUSE_TEXT[cause]
+                self.assertIn(br.esc(sentence), html)
+                seen.add(sentence)
+        self.assertEqual(len(seen), len(csaf.CAUSES), "causes must be distinguishable")
+
+    def test_cause_text_is_total_over_the_closed_set(self):
+        """An unmapped cause would render an empty cell, which reads as an all-clear."""
+        self.assertEqual(set(br.CAUSE_TEXT), set(csaf.CAUSES))
+
+    def test_an_unavailable_cell_is_never_blank_and_never_says_none(self):
+        html, _ = rendered(scopes={a: csaf.unavailable_scope(a, csaf.UNREACHABLE)
+                                   for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        self.assertIn("could not be shown", html)
+        self.assertIn("<strong>unknown</strong>", html)
+        self.assertNotIn('<td class="c-aff"></td>', html)
+
+    def test_it_says_it_is_not_a_statement_that_none_are_affected(self):
+        html, _ = rendered(scopes={FMC_ADV: csaf.unavailable_scope(FMC_ADV,
+                                                                  csaf.NO_CONTENT)})
+        self.assertIn("not a statement that none are affected", html)
+
+    def test_omitting_scopes_entirely_renders_unavailable_not_blank(self):
+        html, rows = rendered(scopes=None)
+        self.assertEqual(html.count("could not be shown"), len(rows) * 2)
+
+    def test_one_statement_available_and_the_other_not(self):
+        scope = csaf.AdvisoryScope(
+            FMC_ADV,
+            csaf.statement(csaf.VULNERABLE_TITLE, F.WORKED_EXAMPLE_VULNERABLE),
+            csaf.ScopeStatement(csaf.NOT_VULNERABLE_TITLE, unavailable=csaf.NO_CONTENT))
+        html, _ = rendered(bundle=a_bundle(advisory_ids=(FMC_ADV,)), records={},
+                           scopes={FMC_ADV: scope})
+        self.assertIn("This vulnerability affects Cisco Secure FMC Software", html)
+        self.assertEqual(html.count("could not be shown"), 1)
+
+    def test_the_advisory_link_survives_on_an_unavailable_row(self):
+        html, _ = rendered(scopes={a: csaf.unavailable_scope(a, csaf.UNREACHABLE)
+                                   for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        self.assertIn(f'>{FMC_ADV}</a>', html)
+
+    def test_header_states_the_missing_count(self):
+        html, _ = rendered(scopes={FMC_ADV: csaf.unavailable_scope(FMC_ADV,
+                                                                  csaf.UNREACHABLE)})
+        self.assertIn("Scope statements missing", html)
+        self.assertRegex(html, r"Scope statements missing</dt><dd>3</dd>")
+
+    def test_header_states_zero_when_nothing_is_missing(self):
+        """A stated zero is evidence; an omitted zero is just an absence (FR-030)."""
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertRegex(html, r"Scope statements missing</dt><dd>0</dd>")
+
+    def test_colour_is_not_the_only_carrier_of_meaning(self):
+        html, _ = rendered(scopes={FMC_ADV: csaf.unavailable_scope(FMC_ADV,
+                                                                  csaf.UNREACHABLE)})
+        self.assertIn("▲", html)
+        self.assertIn("could not be shown", html)
+
+
+# --------------------------------------------------------------------------- #
+# Provenance (FR-035)
+# --------------------------------------------------------------------------- #
+class Provenance(unittest.TestCase):
+
+    def test_the_document_revision_is_recorded(self):
+        html, _ = rendered(scopes=worked_scopes())
+        self.assertIn("Scope statement provenance", html)
+        self.assertIn("<td>1.0.0</td>", html)
+
+    def test_two_revisions_are_distinguishable(self):
+        one, _ = rendered(scopes={a: scope_of(a, F.WORKED_EXAMPLE_VULNERABLE,
+                                             F.WORKED_EXAMPLE_NOT_VULNERABLE, "1.0.0")
+                                  for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        two, _ = rendered(scopes={a: scope_of(a, F.WORKED_EXAMPLE_VULNERABLE,
+                                             F.WORKED_EXAMPLE_NOT_VULNERABLE, "2.1.0")
+                                  for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        self.assertIn("<td>1.0.0</td>", one)
+        self.assertIn("<td>2.1.0</td>", two)
+        self.assertNotIn("<td>2.1.0</td>", one)
+
+    def test_an_absent_revision_is_shown_as_not_stated_rather_than_invented(self):
+        html, _ = rendered(scopes={a: scope_of(a, F.WORKED_EXAMPLE_VULNERABLE,
+                                              F.WORKED_EXAMPLE_NOT_VULNERABLE, "")
+                                   for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        self.assertIn("not stated", html)
+
+    def test_unavailable_statements_are_named_in_the_provenance_table(self):
+        html, _ = rendered(scopes={a: csaf.unavailable_scope(a, csaf.UNREADABLE)
+                                   for a in (FMC_ADV, ASA_ADV, BOTH_ADV)})
+        self.assertIn("unavailable:", html)
+
+
+# --------------------------------------------------------------------------- #
+# Nothing else changed (FR-011, FR-036, SC-011)
+# --------------------------------------------------------------------------- #
+class ScopeChangesNothingElse(unittest.TestCase):
+
+    def test_row_order_is_identical_with_and_without_scopes(self):
+        devices = fleet()
+        without, rows_a = rendered(devices=devices, scopes=None)
+        with_scopes, rows_b = rendered(devices=devices, scopes=worked_scopes())
+        self.assertEqual([r.advisory_id for r in rows_a], [r.advisory_id for r in rows_b])
+        order = re.compile(r'data-order="(\d+)"')
+        self.assertEqual(order.findall(without), order.findall(with_scopes))
+
+    def test_impacted_counts_are_identical_with_and_without_scopes(self):
+        devices = fleet()
+        counts = re.compile(r'data-impacted="(\d+)"')
+        without, _ = rendered(devices=devices, scopes=None)
+        with_scopes, _ = rendered(devices=devices, scopes=worked_scopes())
+        self.assertEqual(counts.findall(without), counts.findall(with_scopes))
+
+    def test_every_row_still_accounts_for_its_population(self):
+        _, rows = rendered(scopes=worked_scopes())
+        for row in rows:
+            self.assertTrue(row.accounts())
+
+    def test_filter_and_sort_controls_are_unchanged_by_scopes(self):
+        devices = fleet()
+        without, _ = rendered(devices=devices, scopes=None)
+        with_scopes, _ = rendered(devices=devices, scopes=worked_scopes())
+        controls = re.compile(r'data-filter="(\w+)" aria-pressed="(\w+)">([^<]*)<')
+        self.assertEqual(controls.findall(without), controls.findall(with_scopes))
+        for button in ("sort-severity", "sort-impacted", "expand-all"):
+            self.assertIn(button, with_scopes)
+
+    def test_the_report_references_no_external_asset(self):
+        """Self-containment: it must render with no network at all (FR-036)."""
+        html, _ = rendered(scopes=worked_scopes())
+        for pattern in (r'<link[^>]+href=', r'<script[^>]+src=', r'<img[^>]+src=',
+                        r'url\(\s*https?:'):
+            self.assertIsNone(re.search(pattern, html), f"external reference: {pattern}")
+
+    def test_only_advisory_links_point_outward_and_they_are_safe(self):
+        html, _ = rendered(scopes=worked_scopes())
+        for href in re.findall(r'<a href="([^"]+)"', html):
+            self.assertTrue(href.startswith("https://sec.cloudapps.cisco.com"), href)
+        for anchor in re.findall(r'<a [^>]*>', html):
+            self.assertIn('rel="noreferrer noopener"', anchor)
 
 
 if __name__ == "__main__":  # pragma: no cover

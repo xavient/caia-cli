@@ -164,6 +164,16 @@ class Row:
     def url(self):
         return str(self.record.get("publicationUrl") or "")
 
+    @property
+    def csaf_url(self):
+        """Where Cisco publishes this advisory's machine-readable document.
+
+        Read from the record, never constructed from the identifier. That is what keeps the scope
+        statements a *followed reference* rather than a second source the tool went looking for —
+        the basis on which the constitution admits them at all (spec 009 FR-019).
+        """
+        return str(self.record.get("csafUrl") or "")
+
     def accounts(self):
         """True when the row's three groupings account for its population exactly once."""
         return (len(self.impacted) + len(self.unaffected) + len(self.undetermined)
@@ -294,6 +304,26 @@ def missing_records(bundle_advisory_ids, devices):
     """
     index = index_advisories(devices)
     return [a for a in bundle_advisory_ids if a not in index]
+
+
+def scope_targets(bundle_advisory_ids, devices, records=None):
+    """`{advisory_id: csaf_url}` for every advisory in the bundle. Pure (spec 009 FR-019).
+
+    Lets the terminal layer retrieve the scope statements before rendering, so the report module
+    never performs network I/O.
+
+    Every bundle advisory gets an entry, including one whose record is missing — it maps to `""`,
+    which the retrieval resolves to an explicit "Cisco published no content" rather than dropping the
+    advisory. An advisory silently absent from this mapping would render as a blank cell, and a blank
+    cell reads as "no products affected" (FR-026).
+    """
+    index = index_advisories(devices)
+    targets = {}
+    for advisory_id in bundle_advisory_ids:
+        record = ((index.get(advisory_id) or {}).get("record")
+                  or (records or {}).get(advisory_id) or {})
+        targets[advisory_id] = str(record.get("csafUrl") or "")
+    return targets
 
 
 def suppressed_count(bundle_advisory_ids, devices):

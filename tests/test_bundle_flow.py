@@ -9,16 +9,37 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
+import tempfile
 import types
 import unittest
+import urllib.error
+from pathlib import Path
 from unittest import mock
 
 from caia import analyzer
+from caia import csaf
 from caia import erp
 from caia import matching as m
+from tests.fixtures import csaf_documents as csaf_fx
 from tests.fixtures import erp_pages as epx
 from tests.fixtures import psirt_responses as fx
 from tests.test_api_flow import FakeClient, _ApiRunBase
+
+
+class _FakeResponse(io.BytesIO):
+    """A urlopen-like response for scope retrieval. No socket is ever opened."""
+
+    def __init__(self, body):
+        super().__init__(body)
+        self.status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
 
 # The advisory identifiers the FakeClient returns for every impacted device.
 FIXTURE_IDS = ("cisco-sa-fixture-00", "cisco-sa-fixture-01")
@@ -52,9 +73,28 @@ class _BundleRunBase(_ApiRunBase):
         base.update(over)
         return types.SimpleNamespace(**base)
 
+    def _scope_body(self, advisory_id):
+        """A recorded CSAF response body for one advisory."""
+        return csaf_fx.as_body(
+            csaf_fx.document(advisory_id, csaf_fx.WORKED_EXAMPLE_VULNERABLE,
+                             csaf_fx.WORKED_EXAMPLE_NOT_VULNERABLE),
+            trailing=False)
+
+    def _scope_opener(self, error=None, empty=False):
+        """A fake opener for scope retrieval, so no test touches the network (constitution:
+        every analysis-flow test must run with no credentials and no network access)."""
+        def opener(request, timeout=None):
+            if error is not None:
+                raise error
+            advisory_id = request.full_url.rsplit("/", 1)[-1].removesuffix(".json")
+            body = b"" if empty else self._scope_body(advisory_id)
+            return _FakeResponse(body)
+        return opener
+
     @contextlib.contextmanager
     def _run_bundle(self, client=None, page=None, fetch_error=None, fetch_pages=None,
-                    answers=None, interactive=False, creds=("id", "secret"), **over):
+                    answers=None, interactive=False, creds=("id", "secret"),
+                    scope_error=None, scope_empty=False, **over):
         """Run with the bundle page stubbed at the `fetch` boundary.
 
         `fetch_error` must be an `ErpError` — the real `fetch` is what translates a transport
@@ -82,8 +122,17 @@ class _BundleRunBase(_ApiRunBase):
         def fake_ask(label, default=None):
             return prompts.pop(0) if prompts else ""
 
+        scope_opener = self._scope_opener(error=scope_error, empty=scope_empty)
+        real_fetch_scopes = analyzer.fetch_scope_statements
+
+        def fake_fetch_scopes(bundle, devices, records, opener=None):
+            return real_fetch_scopes(bundle, devices, records, opener=scope_opener)
+
         with mock.patch.object(analyzer.psirt, "Client", return_value=client), \
              mock.patch.object(analyzer.erp, "fetch", side_effect=fake_fetch), \
+             mock.patch.object(analyzer, "fetch_scope_statements",
+                               side_effect=fake_fetch_scopes), \
+             mock.patch.object(analyzer.csaf, "COURTESY_DELAY", 0), \
              mock.patch.object(analyzer.ui, "ask", side_effect=fake_ask), \
              mock.patch.object(analyzer.config, "resolve",
                                side_effect=lambda key, *a, **k: {
@@ -312,6 +361,112 @@ class PartialRuns(_BundleRunBase):
         text = self._bundle_report_text()
         self.assertIn("This run was partial", text)
         self.assertIn("not known to be unaffected", text)
+
+    def test_a_partial_run_still_carries_scope_statements_for_every_row(self):
+        """The assessment stopping does not stop Cisco being asked about the advisories: scope is
+        a property of the advisory, not of a device. So a partial run's rows are still populated,
+        and none is blank (spec 009 FR-041)."""
+        client = BundleClient(fail_after=1)
+        with self._run_bundle(client=client, erp="ERP-75736") as (code, _o, _c, _f):
+            self.assertEqual(code, 0)
+        text = self._bundle_report_text()
+        self.assertNotIn('<td class="c-aff"></td>', text)
+        for cell in re.findall(r'<td class="c-aff">(.*?)</td>', text, flags=re.S):
+            self.assertTrue("aff-line" in cell or "could not be shown" in cell,
+                            "a partial run left a scope cell neither filled nor explained")
+
+
+class ScopeStatementsInTheRun(_BundleRunBase):
+    """Spec 009 — the Affected Products column, end to end through `analyzer.run`."""
+
+    def _verdict_evidence(self, text):
+        """Everything the report says about devices, isolated from the scope column.
+
+        The scope statements are stripped out first, so a change in Cisco's prose cannot make this
+        comparison pass or fail for the wrong reason.
+        """
+        without_scope = re.sub(r'<td class="c-aff">.*?</td>', "", text, flags=re.S)
+        return (re.findall(r'data-impacted="(\d+)"', without_scope),
+                re.findall(r'data-order="(\d+)"', without_scope),
+                re.findall(r'<span class="c-imp">([^<]*)</span>', without_scope),
+                re.findall(r'<span class="c-una">([^<]*)</span>', without_scope),
+                re.findall(r'<span class="c-und">([^<]*)</span>', without_scope))
+
+    def test_both_statements_reach_every_row(self):
+        with self._run_bundle(erp="ERP-75736") as (code, _out, _client, _f):
+            self.assertEqual(code, 0)
+        text = self._bundle_report_text()
+        self.assertIn("Affected Products", text)
+        self.assertIn("This vulnerability affects Cisco Secure FMC Software", text)
+        self.assertIn("Cloud-Delivered FMC (cdFMC)", text)
+        self.assertRegex(text, r"Scope statements missing</dt><dd>0</dd>")
+
+    def test_progress_is_reported_during_retrieval(self):
+        with self._run_bundle(erp="ERP-75736") as (_code, out, _client, _f):
+            self.assertIn("product-scope statements", out)
+            self.assertRegex(out, r"\[1/\d+\]")
+
+    def test_verdicts_are_identical_whether_retrieval_succeeds_or_fails(self):
+        with self._run_bundle(erp="ERP-75736") as (code, _o, _c, _f):
+            self.assertEqual(code, 0)
+        good = self._verdict_evidence(self._bundle_report_text())
+
+        for label, kwargs in (("all unreachable",
+                               {"scope_error": urllib.error.URLError("no route")}),
+                              ("all empty", {"scope_empty": True})):
+            with self.subTest(label):
+                for old in self.outdir.glob("impact_report_ERP-*.html"):
+                    old.unlink()
+                with self._run_bundle(erp="ERP-75736", **kwargs) as (code, _o, _c, _f):
+                    self.assertEqual(code, 0, "a retrieval failure must not fail the run")
+                degraded = self._verdict_evidence(self._bundle_report_text())
+                self.assertEqual(good, degraded,
+                                 "scope retrieval changed a device finding")
+
+    def test_a_total_retrieval_failure_still_writes_a_report_that_says_so(self):
+        with self._run_bundle(erp="ERP-75736",
+                              scope_error=urllib.error.URLError("proxy down")) as (
+                code, out, _c, _f):
+            self.assertEqual(code, 0)
+            self.assertIn("could not supply a product-scope statement", out)
+        text = self._bundle_report_text()
+        self.assertIn("Cisco could not be reached to ask.", text)
+        self.assertIn("not a statement that none are affected", text)
+        self.assertNotIn('<td class="c-aff"></td>', text)
+
+    def test_an_empty_body_is_reported_as_no_content_not_as_nothing_affected(self):
+        with self._run_bundle(erp="ERP-75736", scope_empty=True) as (code, _o, _c, _f):
+            self.assertEqual(code, 0)
+        text = self._bundle_report_text()
+        self.assertIn("Cisco published no such statement", text)
+
+    def test_no_retrieved_document_is_written_to_disk(self):
+        before = set(self.outdir.iterdir()) if self.outdir.exists() else set()
+        tmp_before = set(Path(tempfile.gettempdir()).iterdir())
+        with self._run_bundle(erp="ERP-75736") as (code, _o, _c, _f):
+            self.assertEqual(code, 0)
+        added = set(self.outdir.iterdir()) - before
+        self.assertTrue(all(p.suffix == ".html" for p in added),
+                        f"something other than the report was written: {added}")
+        self.assertEqual(set(Path(tempfile.gettempdir()).iterdir()) - tmp_before, set())
+
+    def test_the_advisory_api_request_count_is_unchanged_by_scope_retrieval(self):
+        with self._run_bundle(erp="ERP-75736") as (_code, _o, client, _f):
+            with_scope = client.request_count
+        with self._run_bundle(erp="ERP-75736",
+                              scope_error=urllib.error.URLError("x")) as (
+                _code, _o, client2, _f):
+            without_scope = client2.request_count
+        self.assertEqual(with_scope, without_scope)
+
+    def test_the_scope_column_carries_no_inventory_detail(self):
+        """Cisco's prose is about Cisco's products. A device name appearing inside the column
+        would mean the two had been conflated."""
+        with self._run_bundle(erp="ERP-75736") as (code, _o, _c, _f):
+            self.assertEqual(code, 0)
+        text = self._bundle_report_text()
+        for cell in re.findall(r'<td class="c-aff">(.*?)</td>', text, flags=re.S):
+            self.assertNotIn("FW-", cell)
 
 
 if __name__ == "__main__":  # pragma: no cover

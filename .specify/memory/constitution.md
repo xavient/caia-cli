@@ -1,6 +1,169 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 3.3.0 → 3.3.1
+Rationale: Discharges the follow-up TODO 3.3.0 recorded against itself. 3.3.0 broadened Principle VI's
+           defining criterion to cover "modules that … retrieve Cisco-published content a report
+           attributes to Cisco", but could not name the module that would do so, because the design
+           decision had not been taken: naming one would have meant inventing a module before it
+           existed, letting a governance document pre-decide architecture.
+
+           Spec 009's Phase 0 research settled it. Retrieval of an advisory's published scope
+           statements lands in a new module, `caia/csaf.py`, rather than extending either existing
+           candidate, for reasons stronger than tidiness. `erp` is deliberately built with no route to
+           supplying an advisory fact — its own docstring states both the rule and the enforcement
+           ("the cheapest way to keep a rule is to leave no route to breaking it") — so putting
+           content retrieval inside it would dismantle a safeguard in order to avoid creating a file.
+           `psirt` owns the API credentials, which the Advisory scope statements bullet forbids a
+           scope request from carrying; hosting an unauthenticated path there would invert the
+           separation that prohibition exists to create.
+
+           So this amendment only makes the enumeration accurate. It adds no permission, widens no
+           bound, and changes no rule: every obligation now attaching to `csaf` already attached to it
+           under 3.3.0's criterion. That is a non-semantic refinement, hence PATCH.
+
+           Note on ordering: this names a module that does not yet exist in the codebase. That is
+           deliberate and matches 3.2.0, which added `erp` and `bundle` to the enumeration as a
+           prerequisite of the spec that created them. The amendment and the module land in one pull
+           request, so `main` never observes an inconsistent state. `README.md` and `docs/index.html`
+           are deliberately NOT updated here — the Documentation gate forbids describing a capability
+           the tool does not have, so the shared-surface table changes in the commit that adds the
+           module, still within the same pull request.
+
+Modified principles:
+  - VI. Headless Shared Surface (module enumeration extended from six to seven, adding `csaf`; no
+    change to the criterion, the obligations, or the public contract, all of which already covered it)
+Added sections: (none)
+Modified sections:
+  - Technology & Data Constraints → Consumers (the released-interface enumeration now names all seven)
+Removed sections: (none)
+
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ aligned (Constitution Check resolves gates dynamically)
+  - .specify/templates/spec-template.md ✅ aligned (no constitution references)
+  - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
+  - .specify/templates/checklist-template.md ✅ aligned (no constitution references)
+  - .claude/skills/speckit-*/SKILL.md ✅ aligned (reference the constitution generically)
+  - README.md ⚠️ pending by design — the shared-surface table gains a `csaf.py` row and its `erp.py`
+    row ("the only module that talks to Cisco's Security Center") must be corrected, in the commit
+    that adds the module rather than this one (see the ordering note above)
+  - docs/index.html ⚠️ pending by design — same commit, to the extent it describes the sources read
+
+Follow-up TODOs: none. This discharges 3.3.0's only outstanding item.
+
+Previous version 3.3.0 (2026-07-28): enacted as a prerequisite of BRD-006. Added the Advisory scope
+statements bullet admitting Cisco's per-advisory published CSAF document for two named statements
+only, located by the API-supplied `csafUrl`, with an identity cross-check, API-wins conflict
+resolution, and a faithful-rendering obligation; extended the Networking bullet to that resource;
+stated that Scope selectors is not relaxed by it; and added a per-normalisation Tests obligation.
+MINOR.
+-->
+
+<!--
+Superseded Sync Impact Report (3.2.0 → 3.3.0), retained for history
+==================
+Version change: 3.2.0 → 3.3.0
+Rationale: Enacted as a prerequisite of BRD-006 (affected-product scope in the bundle-scoped report),
+           which shows, beside each advisory in a reviewed bundle, Cisco's own published statements of
+           which products the advisory affects ("Vulnerable Products") and which it does not
+           ("Products Confirmed Not Vulnerable"). Neither statement exists in the advisory API: the
+           API returns an advisory's title, severity, score, CVEs, publication date, affected
+           platforms and fixing releases, but not its prose product scope. Cisco publishes that scope
+           in a per-advisory machine-readable document (CSAF) and — this is what makes the feature
+           admissible at all — returns a pointer to that document (`csafUrl`) in every advisory record
+           the tool already retrieves. Verified against live sources on 2026-07-28 across 29
+           advisories: the pointer was present in 100% of records, and both statements in 100% of
+           documents.
+
+           Two constraints blocked the feature. Networking admitted `sec.cloudapps.cisco.com` only for
+           "a published bundle page, read solely to resolve a bundle to its advisory identifiers and
+           its own identity"; retrieving per-advisory documents from that host exceeds "solely".
+           Source of truth named only the PSIRT openVuln API and ended "No scraped or
+           cached-as-authoritative alternatives" — and while a CSAF document is neither scraped nor
+           cached, and is reached by following the API's own pointer rather than a URL the tool
+           invents, it was not named, and a governance document should not be satisfied on that
+           technicality.
+
+           Both are amended, narrowly. The new Advisory scope statements bullet is bounded to the two
+           named statements, requires the document to be located by the API-supplied pointer rather
+           than a constructed URL, requires the document's own advisory identifier to match the
+           advisory it was fetched for, forbids the statements from informing any determination, and
+           resolves disagreement with the API in the API's favour. It carries one obligation that did
+           not previously need stating: content admitted as prose MUST be rendered faithfully — no
+           summarising, paraphrasing, translating, or generating. Principle IV already forbade
+           inventing an advisory fact; admitting a prose source makes the mirror rule necessary,
+           because silently editing a security advisory is the same harm reached from the other
+           direction.
+
+           The Scope selectors bullet is deliberately NOT relaxed. Its prohibition attaches to the
+           bundle page, which may still supply only membership and its own identity, and still may not
+           supply an affected product. The new permission attaches to a different resource reached a
+           different way, and both bullets now say so explicitly so they cannot be conflated.
+
+           This reverses part of a decommission, recorded here rather than discovered in review:
+           BRD-004 / spec 007 removed CSAF retrieval outright, and spec 007's plan cited "ERP pages
+           and CSAF JSON are no longer fetched" as its evidence of compliance with Source of truth.
+           Retrieval returns for a different purpose under narrower terms — no on-disk retention, no
+           temporary folder, and no AI processing, each of which was the actual objection in 2026-07.
+
+           Principle VI gains the capability in its public contract, because a second consumer that
+           reimplemented the retrieval or the display normalisation would attribute different words to
+           Cisco about the same advisory. The Tests gate gains a per-normalisation obligation, which
+           is what makes "faithfully" checkable rather than aspirational.
+
+           A new permission plus materially expanded guidance, with no principle removed or redefined
+           and no existing permission widened, so the bump is MINOR. The product version moves
+           separately to 4.3.0 when the feature lands.
+
+Modified principles:
+  - VI. Headless Shared Surface (the criterion defining the surface now also covers modules that
+    retrieve Cisco-published content a report attributes to Cisco; the public contract now also names
+    the retrieval of an advisory's published product-scope statements and their normalisation for
+    display)
+Added sections:
+  - Technology & Data Constraints → Advisory scope statements (new bullet, with its own rationale)
+Modified sections:
+  - Technology & Data Constraints → Source of truth (the closing prohibition now points at the two
+    narrow permissions that follow it, so it is not read as absolute against the code)
+  - Technology & Data Constraints → Scope selectors (states that its prohibition attaches to the
+    bundle page and is unchanged by the new bullet; no permission widened)
+  - Technology & Data Constraints → Networking (`sec.cloudapps.cisco.com` additionally admitted for a
+    per-advisory published advisory document; both requests remain unauthenticated and carry no
+    inventory-derived data; advisory-document retrieval must be time-bounded and non-fatal)
+  - Technology & Data Constraints → Inputs/outputs (the untrusted-text rule now states that unescaped
+    rendering deletes surrounding text rather than merely misformatting it, making it a correctness
+    rule and not only a safety one)
+  - Development Workflow & Quality Gates → Tests (a normalisation applied to Cisco-published prose
+    must have a test per normalisation, plus a test that no other alteration occurs)
+Removed sections: (none)
+
+Templates requiring updates:
+  - .specify/templates/plan-template.md ✅ aligned (Constitution Check resolves gates dynamically)
+  - .specify/templates/spec-template.md ✅ aligned (no constitution references)
+  - .specify/templates/tasks-template.md ✅ aligned (no constitution references)
+  - .specify/templates/checklist-template.md ✅ aligned (no constitution references)
+  - .claude/skills/speckit-*/SKILL.md ✅ aligned (reference the constitution generically)
+  - README.md ⚠️ pending — the shared-surface table's `erp.py` row reads "the only module that talks
+    to Cisco's Security Center", which the new retrieval makes inaccurate wherever it lands; MUST be
+    corrected in the pull request that adds the capability (Documentation gate)
+  - docs/index.html ⚠️ pending — same pull request, to the extent it describes the sources the tool
+    reads
+
+Follow-up TODOs: if the feature introduces a new module for advisory-document retrieval, Principle
+VI's module enumeration MUST be extended in the pull request that adds it — a PATCH amendment carried
+as a feature task rather than amendment debt, mirroring how 3.2.0 handled its README item.
+  → DISCHARGED in 3.3.1: spec 009's research chose a new module, `csaf`, and the enumeration was
+    extended accordingly.
+
+Previous version 3.2.0 (2026-07-28): enacted as a prerequisite of spec 008 (bundle-scoped impact
+reporting). Admitted `sec.cloudapps.cisco.com` for bundle resolution, added the Scope selectors
+bullet granting a bundle page the narrow right to supply membership and its own identity and nothing
+else, and extended Principle VI's shared surface from four modules to six (`erp`, `bundle`). MINOR.
+-->
+
+<!--
+Superseded Sync Impact Report (3.1.0 → 3.2.0), retained for history
+==================
 Version change: 3.1.0 → 3.2.0
 Rationale: Enacted as a prerequisite of spec 008 (bundle-scoped impact reporting), which scopes a
            run to a Cisco Event Response bundle and reports one row per advisory in it. Cisco
@@ -230,8 +393,9 @@ values means an observer of the tool's traffic learns what software is being ask
 nothing about who runs it or where.
 
 ### VI. Headless Shared Surface
-The modules that produce a verdict or determine the scope one is produced for — `assessment`,
-`matching`, `psirt`, `inventory`, `erp`, and `bundle` — are this
+The modules that produce a verdict, determine the scope one is produced for, or retrieve
+Cisco-published content a report attributes to Cisco — `assessment`,
+`matching`, `psirt`, `inventory`, `erp`, `bundle`, and `csaf` — are this
 package's **shared surface** and MUST remain callable without a terminal. They MUST NOT print,
 prompt, consult the current working folder, write a file, or exit the process; the caller supplies
 the credentials, the inventory, and whatever progress reporting it wants. Terminal behaviour —
@@ -243,7 +407,8 @@ package MUST reuse the shared surface rather than reimplement any part of it. Th
 contract — `analyze`, `load_catalogues`, `families_in`, `describe_check`, the verdict vocabulary
 and reason kinds, the `psirt` client and its error types, `load_inventory`, the resolution of a
 published bundle to the advisories it contains, the derivation of an advisory's covered product
-families, and the shape of a device record — MUST NOT change incompatibly without a MAJOR product
+families, the retrieval of an advisory's published product-scope statements and their normalisation
+for display, and the shape of a device record — MUST NOT change incompatibly without a MAJOR product
 version bump. A shared-surface
 function MUST report a failure to *reach* Cisco as an error rather than as a set of undecided
 verdicts, so a caller can always tell "we could not ask" apart from "we asked and could not decide".
@@ -273,7 +438,9 @@ data-quality problem when the real cause was a rejected credential.
   Cisco's public Software Checker — for release- and platform-scoped advisory lookups and for the
   platform/release catalogues those lookups are validated against. Catalogues MUST be retrieved
   from Cisco rather than hardcoded, so newly published releases and platforms are picked up
-  without a tool release. No scraped or cached-as-authoritative alternatives.
+  without a tool release. No scraped or cached-as-authoritative alternatives, except as narrowly
+  granted by the two bullets that follow — each of which enumerates what it may supply and, more
+  importantly, what it may not.
 - Scope selectors: a published Cisco bundle page (an Event Response page announcing a bundled
   advisory publication) MAY be read for two things only — *which* advisories a bundle contains, and
   that bundle's own identity (its identifier, title, publication date and revision). It MUST NOT
@@ -281,27 +448,66 @@ data-quality problem when the real cause was a rejected credential.
   release, or publication date of an advisory. Every such fact MUST come from the advisory API even
   when the page also displays it, and a disagreement between the two is resolved in the API's favour
   without exception. A page that cannot be resolved to at least one advisory MUST be an error, never
-  an empty scope, because an empty result rendered as a report reads as an all-clear.
+  an empty scope, because an empty result rendered as a report reads as an all-clear. This
+  prohibition attaches to the bundle **page** and is unchanged by the Advisory scope statements
+  bullet below, which admits a different resource, reached a different way, for values the API does
+  not carry. Neither permission may be read as widening the other.
 
   Rationale: this is what keeps the preceding bullet's prohibition substantive rather than merely
   survived on a technicality. Cisco publishes no API equivalent of a bundle, so the page is the only
   way to learn a bundle's membership — but membership is a *selector*, not a finding. Granting
   exactly that and naming every field it may not supply prevents the page from becoming a second
   authority over facts the API already owns, which is the failure Principle IV forbids.
+- Advisory scope statements: Cisco's per-advisory published machine-readable advisory document (CSAF)
+  MAY be read for two values only — that advisory's `Vulnerable Products` statement and its
+  `Products Confirmed Not Vulnerable` statement — and solely to display them to a human reader. The
+  document MUST be located by following the pointer the advisory API returns for that advisory
+  (`csafUrl`), never a URL the tool constructs, and the tool MUST verify that the retrieved document
+  identifies the advisory it was fetched for before using any part of it. No other value from that
+  document may be used: not a title, severity, score, CVE identifier, publication date, fixing
+  release, affected platform, or product tree — every one of which the document also carries and the
+  API already owns. A disagreement between the document and the API is resolved in the API's favour
+  without exception. Neither statement may inform a verdict, a device count, a row's population, or
+  the derivation of an advisory's covered product families: it is context for a reader, never an
+  input to a determination. A statement that cannot be retrieved MUST be reported as unavailable and
+  MUST NOT be rendered in any form a reader could take to mean that no product is affected; a
+  retrieval failure MUST NOT change any verdict or prevent a report from being written.
+
+  Text admitted under this bullet MUST be rendered faithfully. The tool MUST NOT summarise,
+  paraphrase, translate, reorder, or generate any part of it, and every alteration it does make —
+  such as removing Cisco's inline link markup — MUST be one of a short, enumerated, individually
+  tested set declared in the feature's specification.
+
+  Rationale: the product scope is the one decision-relevant fact about an advisory that the API does
+  not return, so a reader must currently leave the report to find it. Admitting the document is safe
+  only because the API itself supplies the pointer to it — this is following Cisco's own reference,
+  not discovering a second source — and because the permission is bounded to two values the API does
+  not carry, leaving every field it does carry in the API's hands. The faithful-rendering rule is the
+  counterpart to Principle IV's prohibition on inventing an advisory fact: once prose is admitted,
+  quietly editing a security advisory becomes the available failure, and it is the same harm reached
+  from the other side. Requiring each permitted alteration to be enumerated and tested is what makes
+  "faithfully" a reviewable claim rather than an intention.
 - Inputs/outputs: the inventory is a user-provided `.xlsx` (sheet `FW_List`) located in the
   current working folder; the report is written into an `output/` folder inside that same
   working folder as a timestamped `impact_report_*.html` file. The report MUST be a single
   self-contained file that renders with no network access, so it survives being emailed or
   archived. Reports MUST never be overwritten. Header matching MUST stay tolerant of minor
   naming variation. Advisory content received from Cisco MUST be treated as untrusted text that
-  cannot alter the report's structure, styling, or behaviour.
+  cannot alter the report's structure, styling, or behaviour. This is a correctness rule as much as a
+  safety one: Cisco's advisory text contains characters a browser interprets — CLI placeholders in
+  angle brackets, interface paths written with `>` — and rendering them unescaped silently deletes
+  the surrounding text rather than merely misformatting it, so the report would omit part of what
+  Cisco published without any visible sign that it had.
 - Networking: the analyzer itself contacts only `apix.cisco.com` (Cisco PSIRT advisory data and
   platform/release catalogues), `id.cisco.com` (short-lived access token for that API), and
-  `sec.cloudapps.cisco.com` (a published bundle page, read solely to resolve a bundle to its
-  advisory identifiers and its own identity, within the limits of the Scope selectors bullet above).
-  The bundle-page request is unauthenticated — it MUST NOT carry the API credentials — and it MUST
-  carry no inventory-derived data whatsoever, not even the derived family/platform/release triple the
-  advisory API is permitted; the only value sent is the bundle identifier the user supplied.
+  `sec.cloudapps.cisco.com` — for two published resources: a bundle page, read solely to resolve a
+  bundle to its advisory identifiers and its own identity, within the limits of the Scope selectors
+  bullet above; and a per-advisory published advisory document, read solely for the two statements
+  the Advisory scope statements bullet above permits. Both requests are unauthenticated — neither may
+  carry the API credentials — and both MUST carry no inventory-derived data whatsoever, not even
+  the derived family/platform/release triple the advisory API is permitted; the only value sent is
+  the bundle identifier the user supplied, or the identifier of the advisory being asked about.
+  Retrieval of an advisory document MUST be time-bounded and MUST NOT be able to fail a run.
   Version and update checks additionally contact
   GitHub — `api.github.com` and `github.com` — solely to discover the latest published
   release; they send no inventory or secrets and MUST be best-effort and time-bounded so
@@ -310,7 +516,8 @@ data-quality problem when the real cause was a rejected credential.
   package index); the tool orchestrates this rather than overlaying files in place. Adding
   any further external endpoint the analyzer itself contacts remains a reviewed change.
 - Consumers: this package is both the `caia` command and an importable library. The shared surface
-  defined in Principle VI — `assessment`, `matching`, `psirt`, `inventory`, `erp`, and `bundle` — is
+  defined in Principle VI — `assessment`, `matching`, `psirt`, `inventory`, `erp`, `bundle`, and
+  `csaf` — is
   therefore a **released interface** — a consumer depends on a published
   release of it, never on a branch — so that surface MUST be documented in `README.md` and its
   changes MUST drive the version bump (see the versioning gate below). Modules outside the shared
@@ -341,7 +548,10 @@ constitutional compliance is enforced.
   by tests that run with no credentials and no network access. The headless property of the shared
   surface (Principle VI) MUST itself be covered by tests: that it prints nothing, does not exit the
   process, does not mutate the caller's inventory, and raises rather than returning verdicts when
-  Cisco cannot be reached at all.
+  Cisco cannot be reached at all. Where the tool normalises Cisco-published prose for display
+  (Technology & Data Constraints -> Advisory scope statements), each permitted normalisation MUST
+  have its own test, and a further test MUST assert that no other alteration occurs — otherwise
+  "rendered faithfully" is unfalsifiable and drifts one convenience at a time.
 - Review: pull requests MUST confirm compliance with the Core Principles, especially
   Principle IV (conservative, traceable analysis), Principle V (secrets/data
   handling), and Principle VI (a change inside the shared surface MUST NOT introduce output, a
@@ -385,4 +595,4 @@ Compliance is verified at review time. Dependent Spec Kit artifacts (plan, spec,
 tasks templates and their generated documents) MUST remain consistent with the principles
 above; the Constitution Check in the planning workflow enforces this on each feature.
 
-**Version**: 3.2.0 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-28
+**Version**: 3.3.1 | **Ratified**: 2026-07-14 | **Last Amended**: 2026-07-28
